@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LumaPdf.App", "src\LumaPdf.App\LumaPdf.App.csproj", "{A5A0D4E6-3719-42B3-8862-9BE5DA28C52B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LumaPdf.Tests", "tests\LumaPdf.Tests\LumaPdf.Tests.csproj", "{9BC7C565-7B2A-40E6-9250-5168739B679C}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A5A0D4E6-3719-42B3-8862-9BE5DA28C52B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A5A0D4E6-3719-42B3-8862-9BE5DA28C52B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A5A0D4E6-3719-42B3-8862-9BE5DA28C52B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A5A0D4E6-3719-42B3-8862-9BE5DA28C52B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9BC7C565-7B2A-40E6-9250-5168739B679C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9BC7C565-7B2A-40E6-9250-5168739B679C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9BC7C565-7B2A-40E6-9250-5168739B679C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9BC7C565-7B2A-40E6-9250-5168739B679C}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

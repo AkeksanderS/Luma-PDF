@@ -1,0 +1,44 @@
+# Luma PDF — заметки для продолжения работы
+
+Краткая рабочая памятка для следующих изменений. Перед работой достаточно начать с этого файла и открыть указанные компоненты; весь проект заново читать не нужно. Обновляйте памятку, если меняются архитектура, команды или статус функций.
+
+## Проект
+
+- WPF-приложение на C#, `net10.0-windows`, Windows x64.
+- `src/LumaPdf.App/Views/MainWindow.xaml` и `.xaml.cs` — основное окно и обработчики UI.
+- `src/LumaPdf.App/ViewModels/MainViewModel.cs` — открытые документы/вкладки и команды навигации.
+- `src/LumaPdf.App/ViewModels/PdfTabViewModel.cs` — состояние каждой вкладки: текущая страница, масштаб, асинхронная отрисовка.
+- `src/LumaPdf.App/ViewModels/PageThumbnailViewModel.cs` — ленивый preview страницы; видимые миниатюры кэшируются во вкладке, при ошибке рендер повторяется один раз, затем показывается ручная кнопка повтора.
+- `src/LumaPdf.App/Services/IPdfRenderingService.cs` — контракт открытия и отрисовки; `PdfiumRenderingService.cs` — PDFium через пакет PDFtoImage.
+- `src/LumaPdf.App/Services/PdfTextSearchService.cs` — асинхронный поиск текста с PdfPig; `PdfTextLayerService.cs` извлекает строки и нормализованные координаты для мышиного выделения/копирования. В окне прозрачные readonly-текстовые поля поверх отрендеренной страницы.
+- `src/LumaPdf.App/Services/PdfDocumentEditingService.cs` — текущие операции с PDF через PDFsharp (заметка и поворот, сохраняются в копию).
+- `tests/LumaPdf.Tests/` — xUnit-тесты view model и PDF-операций.
+- `installer/LumaPdf.iss` — сценарий Inno Setup; publish и готовый установщик находятся в `src/LumaPdf.App/bin/Release/.../publish` и `artifacts/installer`.
+
+## Текущие библиотеки и ограничения
+
+- CommunityToolkit.Mvvm 8.4.2, PDFtoImage 5.4.0/PDFium, PDFsharp 6.2.4, PdfPig 0.1.16 (Apache-2.0).
+- `PdfTextSearchService` выполняет асинхронный поиск по `Page.Text`; ограничение результатов — 10 000. Выделение и копирование доступны для PDF со встроенным текстовым слоем; сканам нужен OCR.
+- PDFium — нативная библиотека, не потокобезопасна в типичной конфигурации PDFtoImage: `PdfRenderQueue` сериализует рендеры, ставит текущие страницы выше миниатюр, сохраняет FIFO-порядок среди одинаковых приоритетов и пропускает отменённые ожидающие запросы. Миниатюры ограничены размером 140×180 px.
+- Диагностика времени пишет в `Trace`: открытие метаданных, общая операция открытия, рендер страницы и извлечение текстового слоя.
+- Пользователь выбрал бесплатные библиотеки; коммерческий SDK без явного согласия не добавлять.
+- Ассоциация `.pdf` регистрируется установщиком как кандидат; default app пользователь назначает через настройки Windows.
+
+## Команды Windows (из корня репозитория)
+
+```powershell
+dotnet restore LumaPdf.sln
+dotnet build LumaPdf.sln -c Release
+dotnet test LumaPdf.sln -c Release
+dotnet publish src/LumaPdf.App/LumaPdf.App.csproj -c Release -r win-x64 --self-contained true
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\LumaPdf.iss
+```
+
+Актуальная self-contained сборка win-x64 находится в `src/LumaPdf.App/bin/Release/net10.0-windows/win-x64/publish`; установщик — `artifacts/installer/LumaPdf-Setup-1.0.0-win-x64.exe`. Текущая проверка: `dotnet test LumaPdf.sln -c Release` (15 тестов успешно). Выделение текста и миниатюры дополнительно требуют ручной проверки на реальных PDF.
+
+## Предлагаемый порядок улучшений
+
+1. Печать с системным диалогом.
+2. По диагностическим логам определить узкое место на больших реальных PDF; при необходимости добавить ограниченный кэш между вкладками и предзагрузку соседних страниц.
+3. Улучшить миниатюры: компактная сетка/режим списка и более заметная рамка активной страницы.
+4. Позже: оглавление/закладки, история файлов, операции со страницами.
