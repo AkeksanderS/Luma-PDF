@@ -12,20 +12,18 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
 
     public async Task<PdfDocumentInfo> OpenAsync(string filePath, CancellationToken cancellationToken)
     {
-        if (!File.Exists(filePath))
-            throw new FileNotFoundException("Файл не найден.", filePath);
+        var validatedPath = PdfInputPolicy.ValidateFile(filePath);
 
         var count = await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var stream = File.OpenRead(filePath);
+            using var stream = File.OpenRead(validatedPath);
             return Conversion.GetPageCount(stream);
         }, cancellationToken);
 
-        if (count < 1)
-            throw new InvalidDataException("В PDF нет страниц.");
+        PdfInputPolicy.ValidatePageCount(count);
 
-        return new PdfDocumentInfo(filePath, count);
+        return new PdfDocumentInfo(validatedPath, count);
     }
 
     public async Task<BitmapSource> RenderPageAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken)
@@ -48,7 +46,8 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
             return await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using var pdfStream = File.OpenRead(document.FilePath);
+                var validatedPath = PdfInputPolicy.ValidateFile(document.FilePath);
+                using var pdfStream = File.OpenRead(validatedPath);
                 using var imageStream = new MemoryStream();
                 Conversion.SavePng(imageStream, pdfStream, zeroBasedPage, password: null, options: options);
                 cancellationToken.ThrowIfCancellationRequested();

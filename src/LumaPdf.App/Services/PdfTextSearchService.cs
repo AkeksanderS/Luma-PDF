@@ -15,7 +15,9 @@ public sealed class PdfTextSearchService : IPdfTextSearchService
 
         return await Task.Run(() =>
         {
-            using var document = PdfDocument.Open(filePath);
+            var validatedPath = PdfInputPolicy.ValidateFile(filePath);
+            using var document = PdfDocument.Open(validatedPath);
+            PdfInputPolicy.ValidatePageCount(document.NumberOfPages);
             var results = new List<PdfSearchResult>();
 
             for (var pageNumber = 1; pageNumber <= document.NumberOfPages; pageNumber++)

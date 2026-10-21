@@ -13,7 +13,9 @@ public sealed class PdfTextLayerService : IPdfTextLayerService
 
         return await Task.Run(() =>
         {
-            using var document = PdfDocument.Open(filePath);
+            var validatedPath = PdfInputPolicy.ValidateFile(filePath);
+            using var document = PdfDocument.Open(validatedPath);
+            PdfInputPolicy.ValidatePageCount(document.NumberOfPages);
             if (pageNumber > document.NumberOfPages)
                 return (IReadOnlyList<PdfTextLine>)Array.Empty<PdfTextLine>();
 

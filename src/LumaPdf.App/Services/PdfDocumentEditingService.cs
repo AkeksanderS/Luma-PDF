@@ -18,7 +18,7 @@ public sealed class PdfDocumentEditingService
         if (!double.IsFinite(normalizedX) || normalizedX is < 0 or > 1 || !double.IsFinite(normalizedY) || normalizedY is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(normalizedX), "Координаты заметки должны находиться внутри страницы.");
 
-        var source = Path.GetFullPath(sourcePath);
+        var source = PdfInputPolicy.ValidateFile(sourcePath);
         var destination = Path.GetFullPath(destinationPath);
         if (string.Equals(source, destination, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Сохранение поверх исходного файла запрещено.");
@@ -29,6 +29,7 @@ public sealed class PdfDocumentEditingService
         {
             using (var document = PdfReader.Open(source, PdfDocumentOpenMode.Modify))
             {
+                PdfInputPolicy.ValidatePageCount(document.Pages.Count);
                 if (oneBasedPage < 1 || oneBasedPage > document.Pages.Count)
                     throw new ArgumentOutOfRangeException(nameof(oneBasedPage));
 
@@ -70,7 +71,7 @@ public sealed class PdfDocumentEditingService
         if (degrees is not (90 or -90))
             throw new ArgumentOutOfRangeException(nameof(degrees));
 
-        var source = Path.GetFullPath(sourcePath);
+        var source = PdfInputPolicy.ValidateFile(sourcePath);
         var destination = Path.GetFullPath(destinationPath);
         if (string.Equals(source, destination, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Сохранение поверх исходного файла запрещено.");
@@ -82,6 +83,7 @@ public sealed class PdfDocumentEditingService
             int expectedRotation;
             using (var document = PdfReader.Open(source, PdfDocumentOpenMode.Modify))
             {
+                PdfInputPolicy.ValidatePageCount(document.Pages.Count);
                 if (oneBasedPage < 1 || oneBasedPage > document.Pages.Count)
                     throw new ArgumentOutOfRangeException(nameof(oneBasedPage));
 

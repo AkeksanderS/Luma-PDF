@@ -66,6 +66,7 @@ The light/dark theme toggle and Russian user-facing labels are available. Englis
 - Password-protected PDFs cannot yet prompt for a password. The renderer API can accept one, but this UI milestone does not.
 - Saving modifications to digitally signed PDFs can invalidate their signatures. The current UI does not detect signatures or warn about them; keep the original and verify the exported copy before relying on it.
 - PDF parsers process untrusted input. Local-only processing reduces data exposure but does not prevent parser vulnerabilities; keep dependencies updated and do not treat this application as certified or immune to attacks.
+- Before parsing, Luma PDF accepts only `.pdf` files up to 500 MB with a PDF header in the first 1,024 bytes, and rejects documents with more than 10,000 pages. These checks reduce accidental and resource-exhaustion cases; they are not a substitute for parser-process isolation, which remains planned for hostile documents.
 - A page is rendered on demand; rapid requests cancel stale work, though an already-running native PDFium render is not interruptible.
 - Automated tests cover tab behavior, text-search results on a generated searchable PDF, and note creation/reopening on a generated PDF. Validate normal, encrypted, damaged, rotated and large PDFs manually before relying on this viewer for archival or business-critical work.
 
