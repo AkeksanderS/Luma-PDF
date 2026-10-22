@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -16,6 +17,7 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel = new(new PdfiumRenderingService());
     private readonly PdfDocumentEditingService _documentEditingService = new();
+    private readonly WindowLayoutStore _windowLayoutStore = new();
     private bool _isLightTheme;
     private Point? _notePosition;
     private string? _notePositionDocumentPath;
@@ -25,12 +27,33 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        RestoreWindowLayout();
+        Closing += MainWindow_Closing;
         DataContext = _viewModel;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
         BindTextLayer(_viewModel.SelectedTab);
     }
 
     public Task OpenFileAsync(string filePath) => OpenDocumentAsync(filePath);
+
+    private void RestoreWindowLayout()
+    {
+        var layout = _windowLayoutStore.Load();
+        if (layout is null)
+            return;
+
+        Width = Math.Max(MinWidth, layout.Width);
+        Height = Math.Max(MinHeight, layout.Height);
+        Left = layout.Left;
+        Top = layout.Top;
+        WindowState = layout.IsMaximized ? WindowState.Maximized : WindowState.Normal;
+    }
+
+    private void MainWindow_Closing(object? sender, CancelEventArgs e)
+    {
+        var bounds = RestoreBounds;
+        _windowLayoutStore.Save(new WindowLayout(bounds.Width, bounds.Height, bounds.Left, bounds.Top, WindowState == WindowState.Maximized));
+    }
 
     private async void OpenButton_Click(object sender, RoutedEventArgs e)
     {
@@ -66,9 +89,9 @@ public partial class MainWindow : Window
             await tab.NavigateAsync(page);
     }
 
-    private async void ThumbnailItem_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    private async void ThumbnailItem_Loaded(object sender, RoutedEventArgs e)
     {
-        if (e.NewValue is PageThumbnailViewModel thumbnail)
+        if (sender is FrameworkElement { DataContext: PageThumbnailViewModel thumbnail })
             await thumbnail.EnsurePreviewAsync();
     }
 
@@ -200,9 +223,36 @@ public partial class MainWindow : Window
                 Height = Math.Max(lineHeight, 1),
                 ToolTip = "Выделите текст мышью; Ctrl+C — копировать"
             };
+            var copyMenuItem = new MenuItem { Header = "Копировать" };
+            copyMenuItem.Click += CopySelectedText_Click;
+            textBox.ContextMenu = new ContextMenu();
+            textBox.ContextMenu.Items.Add(copyMenuItem);
             Canvas.SetLeft(textBox, left);
             Canvas.SetTop(textBox, top);
             TextSelectionCanvas.Children.Add(textBox);
+        }
+    }
+
+    private void CopySelectedText_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: TextBox textBox } })
+            return;
+
+        var text = textBox.SelectedText;
+        if (string.IsNullOrEmpty(text))
+        {
+            text = textBox.Text;
+            textBox.SelectAll();
+        }
+
+        try
+        {
+            Clipboard.SetText(text);
+        }
+        catch (ExternalException ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("Could not copy PDF text to the clipboard: {0}", ex.Message);
+            MessageBox.Show(this, "Не удалось скопировать текст в буфер обмена. Повторите попытку.", "Копирование", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -234,6 +284,80 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "Не удалось повернуть страницу. Исходный файл не изменён.", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
+
+    private async void ExtractPages_Click(object sender, RoutedEventArgs e) =>
+        await RunPageOrganizationAsync("Сохранить извлечённые страницы", "_pages.pdf", (tab, range, path) => _documentEditingService.ExtractPagesCopyAsync(tab.Document.FilePath, range, path));
+
+    private async void RemovePages_Click(object sender, RoutedEventArgs e) =>
+        await RunPageOrganizationAsync("Сохранить копию без выбранных страниц", "_without_pages.pdf", (tab, range, path) => _documentEditingService.RemovePagesCopyAsync(tab.Document.FilePath, range, path));
+
+    private async void RotateRange_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string value } || !int.TryParse(value, out var degrees))
+            return;
+
+        await RunPageOrganizationAsync("Сохранить PDF с поворотом страниц", "_rotated_pages.pdf", (tab, range, path) => _documentEditingService.RotatePagesCopyAsync(tab.Document.FilePath, range, degrees, path));
+    }
+
+    private async Task RunPageOrganizationAsync(string title, string suffix, Func<PdfTabViewModel, string, string, Task> operation)
+    {
+        if (_viewModel.SelectedTab is not { } tab)
+            return;
+
+        var range = OrganizePageRangeBox.Text.Trim();
+        var dialog = CreatePdfSaveDialog(title, Path.GetFileNameWithoutExtension(tab.Document.FilePath) + suffix);
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            await operation(tab, range, dialog.FileName);
+            await OpenDocumentAsync(dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("PDF page organization failed ({0}): {1}", ex.GetType().Name, ex.Message);
+            MessageBox.Show(this, $"Не удалось выполнить операцию. Исходный файл не изменён.\n\n{ex.Message}", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void MergePdfs_Click(object sender, RoutedEventArgs e)
+    {
+        var openDialog = new OpenFileDialog
+        {
+            Title = "Выберите PDF для объединения в нужном порядке",
+            Filter = "PDF-документы (*.pdf)|*.pdf",
+            CheckFileExists = true,
+            Multiselect = true
+        };
+        if (openDialog.ShowDialog(this) != true)
+            return;
+
+        var saveDialog = CreatePdfSaveDialog("Сохранить объединённый PDF", "merged.pdf");
+        if (saveDialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            await _documentEditingService.MergeCopiesAsync(openDialog.FileNames, saveDialog.FileName);
+            await OpenDocumentAsync(saveDialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("PDF merge failed ({0}): {1}", ex.GetType().Name, ex.Message);
+            MessageBox.Show(this, $"Не удалось объединить PDF. Исходные файлы не изменены.\n\n{ex.Message}", "Ошибка объединения", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static SaveFileDialog CreatePdfSaveDialog(string title, string fileName) => new()
+    {
+        Title = title,
+        Filter = "PDF-документы (*.pdf)|*.pdf",
+        DefaultExt = ".pdf",
+        AddExtension = true,
+        FileName = fileName,
+        OverwritePrompt = true
+    };
 
     private async void Window_Drop(object sender, DragEventArgs e)
     {

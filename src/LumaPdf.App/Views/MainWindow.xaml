@@ -47,17 +47,17 @@
     </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="58" />
+            <RowDefinition Height="48" />
+            <RowDefinition Height="36" />
             <RowDefinition Height="42" />
-            <RowDefinition Height="112" />
             <RowDefinition Height="*" />
             <RowDefinition Height="30" />
         </Grid.RowDefinitions>
-        <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" Padding="20,0">
+        <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" Padding="14,0">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Image Width="34" Height="34" Source="{StaticResource AppLogo}" Margin="0,0,10,0" />
-                    <TextBlock Text="Luma PDF" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center" />
+                    <Image Width="28" Height="28" Source="{StaticResource AppLogo}" Margin="0,0,8,0" />
+                    <TextBlock Text="Luma PDF" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="＋ Открыть PDF" Click="OpenButton_Click" Background="{DynamicResource AccentBrush}" ToolTip="Открыть PDF-файл (Ctrl+O)" />
@@ -78,33 +78,18 @@
         </TabControl>
         <Border Grid.Row="2" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource SurfaceBrush}" BorderThickness="0,0,0,1" Padding="14,0" IsEnabled="{Binding HasDocument}">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="38" />
-                    <RowDefinition Height="38" />
-                    <RowDefinition Height="36" />
-                </Grid.RowDefinitions>
-                <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="−" FontSize="17" Padding="12,4" Command="{Binding ZoomOutCommand}" ToolTip="Уменьшить масштаб (Ctrl+-)" />
                     <TextBlock Text="{Binding SelectedTab.ZoomLabel}" MinWidth="54" TextAlignment="Center" VerticalAlignment="Center" />
                     <Button Content="+" FontSize="17" Padding="12,4" Command="{Binding ZoomInCommand}" ToolTip="Увеличить масштаб (Ctrl++)" />
                     <Button Content="По ширине" Click="FitWidth_Click" ToolTip="Подогнать страницу по ширине" />
                     <Button Content="Страница целиком" Click="FitPage_Click" ToolTip="Показать страницу целиком" />
                 </StackPanel>
-                <StackPanel Grid.Row="0" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="‹" Command="{Binding PreviousPageCommand}" ToolTip="Предыдущая страница (PageUp)" />
                     <TextBox x:Name="PageNumberBox" Text="{Binding SelectedTab.PageInput, UpdateSourceTrigger=PropertyChanged}" Width="54" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" KeyDown="PageNumberBox_KeyDown" ToolTip="Номер страницы" />
                     <TextBlock Text="{Binding SelectedTab.PageCounter}" MinWidth="74" VerticalAlignment="Center" Margin="7,0" />
                     <Button Content="›" Command="{Binding NextPageCommand}" ToolTip="Следующая страница (PageDown)" />
-                </StackPanel>
-                <StackPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Текст заметки" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="3,0,10,0" />
-                    <TextBox x:Name="NoteTextBox" Width="260" VerticalContentAlignment="Center" Margin="3,0" ToolTip="Текст примечания для текущей страницы" />
-                    <Button Content="Сохранить копию с заметкой" Click="AddNote_Click" Background="{DynamicResource AccentBrush}" ToolTip="Добавить стандартную PDF-аннотацию к текущей странице и сохранить отдельный файл" />
-                </StackPanel>
-                <StackPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Поворот страницы" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="3,0,10,0" />
-                    <Button Content="↶ Налево" Click="RotatePage_Click" Tag="-90" ToolTip="Повернуть текущую страницу против часовой стрелки и сохранить копию" />
-                    <Button Content="↷ Направо" Click="RotatePage_Click" Tag="90" ToolTip="Повернуть текущую страницу по часовой стрелке и сохранить копию" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -147,10 +132,10 @@
                             </ListBox.ItemsPanel>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel HorizontalAlignment="Center" Margin="2,5" DataContextChanged="ThumbnailItem_DataContextChanged">
+                                    <StackPanel HorizontalAlignment="Center" Margin="2,5" Loaded="ThumbnailItem_Loaded">
                                         <Border Background="{DynamicResource SurfaceBrush}" Padding="2" BorderBrush="{DynamicResource SurfaceBrush}" BorderThickness="1" MinHeight="92">
                                             <Grid Width="112" Height="146">
-                                                <Image Source="{Binding Preview}" Stretch="Uniform" />
+                                                <Image Source="{Binding Preview}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
                                                 <TextBlock Text="Загрузка…" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
@@ -210,6 +195,34 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
                         </DockPanel>
+                    </TabItem>
+                    <TabItem Header="Организовать">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="10">
+                                <TextBlock Text="Страницы" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBlock Text="Диапазон: 1-3,5,8-10" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,5" />
+                                <TextBox x:Name="OrganizePageRangeBox" Text="1" ToolTip="Страницы или диапазоны через запятую" />
+                                <Button Content="Извлечь в новый PDF" Click="ExtractPages_Click" Margin="0,8,0,0" ToolTip="Сохранить выбранные страницы в отдельный PDF" />
+                                <Button Content="Удалить из копии" Click="RemovePages_Click" Margin="0,5,0,0" ToolTip="Удалить выбранные страницы, сохранив отдельную копию" />
+                                <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                    <Button Content="↶" Click="RotateRange_Click" Tag="-90" ToolTip="Повернуть выбранные страницы налево" />
+                                    <Button Content="↷" Click="RotateRange_Click" Tag="90" ToolTip="Повернуть выбранные страницы направо" />
+                                </StackPanel>
+                                <Separator Margin="0,14,0,12" />
+                                <TextBlock Text="Заметка" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBox x:Name="NoteTextBox" ToolTip="Текст примечания для текущей страницы" />
+                                <Button Content="Сохранить копию с заметкой" Click="AddNote_Click" Margin="0,5,0,0" ToolTip="Добавить стандартную PDF-аннотацию к текущей странице и сохранить отдельный файл" />
+                                <TextBlock Text="Поворот текущей страницы" FontWeight="SemiBold" Margin="0,14,0,5" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="↶ Налево" Click="RotatePage_Click" Tag="-90" ToolTip="Повернуть текущую страницу налево и сохранить копию" />
+                                    <Button Content="↷ Направо" Click="RotatePage_Click" Tag="90" ToolTip="Повернуть текущую страницу направо и сохранить копию" />
+                                </StackPanel>
+                                <Separator Margin="0,14,0,12" />
+                                <TextBlock Text="Несколько файлов" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBlock Text="Объединяет выбранные PDF в порядке выбора." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,5" />
+                                <Button Content="Объединить PDF…" Click="MergePdfs_Click" Background="{DynamicResource AccentBrush}" ToolTip="Выбрать несколько PDF и объединить их" />
+                            </StackPanel>
+                        </ScrollViewer>
                     </TabItem>
                 </TabControl>
             </Border>

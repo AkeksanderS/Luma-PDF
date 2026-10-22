@@ -71,4 +71,106 @@ public sealed class PdfDocumentEditingServiceTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task ExtractPagesCopyAsync_CopiesRequestedRangesOnly()
+    {
+        var directory = CreateTestDirectory();
+        var sourcePath = CreatePdf(directory, "source.pdf", pageCount: 4);
+        var outputPath = Path.Combine(directory, "extracted.pdf");
+
+        try
+        {
+            await new PdfDocumentEditingService().ExtractPagesCopyAsync(sourcePath, "1, 3-4", outputPath);
+
+            using var output = PdfReader.Open(outputPath, PdfDocumentOpenMode.Import);
+            Assert.Equal(3, output.Pages.Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RemovePagesCopyAsync_CreatesCopyWithoutSelectedPages()
+    {
+        var directory = CreateTestDirectory();
+        var sourcePath = CreatePdf(directory, "source.pdf", pageCount: 4);
+        var outputPath = Path.Combine(directory, "remaining.pdf");
+
+        try
+        {
+            await new PdfDocumentEditingService().RemovePagesCopyAsync(sourcePath, "2-3", outputPath);
+
+            using var original = PdfReader.Open(sourcePath, PdfDocumentOpenMode.Import);
+            using var output = PdfReader.Open(outputPath, PdfDocumentOpenMode.Import);
+            Assert.Equal(4, original.Pages.Count);
+            Assert.Equal(2, output.Pages.Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RotatePagesCopyAsync_RotatesOnlySelectedRange()
+    {
+        var directory = CreateTestDirectory();
+        var sourcePath = CreatePdf(directory, "source.pdf", pageCount: 3);
+        var outputPath = Path.Combine(directory, "rotated.pdf");
+
+        try
+        {
+            await new PdfDocumentEditingService().RotatePagesCopyAsync(sourcePath, "1,3", 90, outputPath);
+
+            using var output = PdfReader.Open(outputPath, PdfDocumentOpenMode.Import);
+            Assert.Equal(90, output.Pages[0].Rotate);
+            Assert.Equal(0, output.Pages[1].Rotate);
+            Assert.Equal(90, output.Pages[2].Rotate);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MergeCopiesAsync_CombinesAllInputDocuments()
+    {
+        var directory = CreateTestDirectory();
+        var firstPath = CreatePdf(directory, "first.pdf", pageCount: 1);
+        var secondPath = CreatePdf(directory, "second.pdf", pageCount: 2);
+        var outputPath = Path.Combine(directory, "merged.pdf");
+
+        try
+        {
+            await new PdfDocumentEditingService().MergeCopiesAsync([firstPath, secondPath], outputPath);
+
+            using var output = PdfReader.Open(outputPath, PdfDocumentOpenMode.Import);
+            Assert.Equal(3, output.Pages.Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static string CreateTestDirectory()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"LumaPdfTests-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    private static string CreatePdf(string directory, string fileName, int pageCount)
+    {
+        var path = Path.Combine(directory, fileName);
+        using var document = new PdfDocument();
+        for (var page = 0; page < pageCount; page++)
+            document.AddPage();
+        document.Save(path);
+        return path;
+    }
 }

@@ -56,20 +56,22 @@ After installation, choose Luma PDF in **Settings → Apps → Default apps**: s
 - Use the page number field and Enter to navigate.
 - Drop a PDF file onto the window.
 - Click the page to place a note, enter its text and choose **Сохранить копию с заметкой**. Use **Налево / Направо** to rotate the current page. Each operation saves a separate copy; the source is never overwritten.
+- In **Организовать**, use page ranges such as `1-3,5,8-10` to extract pages, remove pages from a copy, or rotate multiple pages. **Объединить PDF…** combines two or more selected documents. Every operation saves a new PDF and retains all sources.
 
 The light/dark theme toggle and Russian user-facing labels are available. English localization resources have not yet been added.
 
 ## Current limitations
 
-- Tabs, lazily loaded page thumbnails and text search in PDFs with a text layer are implemented; there is no recent-file list, bookmarks or text selection yet.
-- No print, PNG export, OCR, annotation editing/deletion, page insertion/deletion/reordering, or editing existing page text. Search does not find text in image-only scans unless OCR text is embedded. PDFsharp's AcroForm support is limited and form editing has not been enabled pending compatibility tests.
+- Tabs, lazily loaded page thumbnails, text selection/copying, and text search in PDFs with a text layer are implemented; there is no recent-file list or bookmarks yet.
+- No print, PNG export, OCR, annotation editing/deletion, page reordering, or editing existing page text. Search does not find text in image-only scans unless OCR text is embedded. PDFsharp's AcroForm support is limited and form editing has not been enabled pending compatibility tests.
 - Password-protected PDFs cannot yet prompt for a password. The renderer API can accept one, but this UI milestone does not.
 - Saving modifications to digitally signed PDFs can invalidate their signatures. The current UI does not detect signatures or warn about them; keep the original and verify the exported copy before relying on it.
 - PDF parsers process untrusted input. Local-only processing reduces data exposure but does not prevent parser vulnerabilities; keep dependencies updated and do not treat this application as certified or immune to attacks.
 - Before parsing, Luma PDF accepts only `.pdf` files up to 500 MB with a PDF header in the first 1,024 bytes, and rejects documents with more than 10,000 pages. These checks reduce accidental and resource-exhaustion cases; they are not a substitute for parser-process isolation, which remains planned for hostile documents.
+- A malicious PDF must be treated as untrusted input. Current validation reduces common resource-exhaustion risks but cannot guarantee that every PDF-engine vulnerability is harmless. The next security milestone is a separate restricted process for PDF rendering and text extraction, with no network access and limits on time and memory.
 - A page is rendered on demand; rapid requests cancel stale work, though an already-running native PDFium render is not interruptible.
 - Automated tests cover tab behavior, text-search results on a generated searchable PDF, and note creation/reopening on a generated PDF. Validate normal, encrypted, damaged, rotated and large PDFs manually before relying on this viewer for archival or business-critical work.
 
 ## Verification
 
-`dotnet build LumaPdf.sln -c Release` compiles the application and tests. `dotnet test LumaPdf.sln -c Release` covers tab behavior, searching a generated PDF, and note creation/reopening on a generated PDF, including preservation of the original file. GUI checks (opening real PDFs, searching, thumbnails, dragging, rendering, zooming, theme switching and error dialogs) must be performed interactively on Windows; a successful build alone does not establish rendering correctness for every PDF.
+`dotnet build LumaPdf.sln -c Release` compiles the application and tests. `dotnet test LumaPdf.sln -c Release` covers tab behavior, text search, notes, rotation, extracting/removing page ranges, and merging generated PDFs, including preservation of source files. GUI checks (opening real PDFs, copying text, thumbnails, dragging, rendering, zooming, theme switching and error dialogs) must be performed interactively on Windows; a successful build alone does not establish rendering correctness for every PDF.
