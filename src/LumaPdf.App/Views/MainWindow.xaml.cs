@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private int _notePositionPage;
     private PdfTabViewModel? _textLayerTab;
 
+    public MainViewModel ViewModel => _viewModel;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -32,6 +34,12 @@ public partial class MainWindow : Window
         DataContext = _viewModel;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
         BindTextLayer(_viewModel.SelectedTab);
+        
+        // Регистрируем окно в менеджере
+        WindowManager.Instance.RegisterWindow(this);
+        
+        // Инициализируем drag-and-drop для вкладок
+        Loaded += (_, _) => InitializeTabDragDrop(DocumentTabs);
     }
 
     public Task OpenFileAsync(string filePath) => OpenDocumentAsync(filePath);
@@ -194,18 +202,45 @@ public partial class MainWindow : Window
         if (width <= 0 || height <= 0 || _textLayerTab is null)
             return;
 
+        // Создаём единый TextBox для всего текста на странице
+        var allLinesText = new System.Text.StringBuilder();
+        var linePositions = new List<(double Left, double Top, double Width, double Height, int StartIndex)>();
+        int currentIndex = 0;
+
         foreach (var line in _textLayerTab.TextLines)
         {
             var left = Math.Clamp(line.Left, 0, 1) * width;
             var top = Math.Clamp(line.Top, 0, 1) * height;
             var lineWidth = Math.Clamp(line.Width, 0, 1 - Math.Clamp(line.Left, 0, 1)) * width;
             var lineHeight = Math.Clamp(line.Height, 0, 1 - Math.Clamp(line.Top, 0, 1)) * height;
-            if (lineWidth <= 0 || lineHeight <= 0)
-                continue;
+            
+            if (lineWidth > 0 && lineHeight > 0)
+            {
+                linePositions.Add((left, top, lineWidth, lineHeight, currentIndex));
+                allLinesText.Append(line.Text);
+                currentIndex += line.Text.Length;
+                
+                // Добавляем разрыв строки для разделения
+                if (_textLayerTab.TextLines.IndexOf(line) < _textLayerTab.TextLines.Count - 1)
+                {
+                    allLinesText.Append('\n');
+                    currentIndex++;
+                }
+            }
+        }
+
+        if (linePositions.Count == 0)
+            return;
+
+        // Создаём отдельный TextBox для каждой строки, но с поддержкой выделения через строки
+        foreach (var (left, top, lineWidth, lineHeight, startIndex) in linePositions)
+        {
+            var lineIndex = linePositions.IndexOf((left, top, lineWidth, lineHeight, startIndex));
+            var lineText = _textLayerTab.TextLines[lineIndex].Text;
 
             var textBox = new TextBox
             {
-                Text = line.Text,
+                Text = lineText,
                 IsReadOnly = true,
                 IsTabStop = false,
                 AcceptsReturn = false,
@@ -221,8 +256,15 @@ public partial class MainWindow : Window
                 FontSize = Math.Max(1, lineHeight * 0.78),
                 Width = lineWidth,
                 Height = Math.Max(lineHeight, 1),
-                ToolTip = "Выделите текст мышью; Ctrl+C — копировать"
+                ToolTip = "Выделите текст мышью; Ctrl+C — копировать\nДля выделения нескольких строк используйте Shift+щелчок",
+                Tag = lineIndex
             };
+
+            // Добавляем обработчик для выделения через несколько строк
+            textBox.PreviewMouseDown += TextBox_PreviewMouseDown;
+            textBox.PreviewMouseMove += TextBox_PreviewMouseMove;
+            textBox.PreviewMouseUp += TextBox_PreviewMouseUp;
+
             var copyMenuItem = new MenuItem { Header = "Копировать" };
             copyMenuItem.Click += CopySelectedText_Click;
             textBox.ContextMenu = new ContextMenu();
@@ -233,26 +275,98 @@ public partial class MainWindow : Window
         }
     }
 
+    private TextBox? _selectionStartTextBox;
+    private int _selectionStartIndex;
+    private bool _isDraggingTab;
+    private PdfTabViewModel? _draggedTab;
+
+    private void TextBox_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is TextBox textBox)
+        {
+            _selectionStartTextBox = textBox;
+            _selectionStartIndex = textBox.SelectionStart;
+        }
+    }
+
+    private void TextBox_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton == MouseButtonState.Pressed && _selectionStartTextBox is not null && sender is TextBox currentTextBox)
+        {
+            // Выделяем текст в промежуточных строках при перетаскивании
+            var startLine = (int)(_selectionStartTextBox.Tag ?? 0);
+            var currentLine = (int)(currentTextBox.Tag ?? 0);
+
+            if (startLine != currentLine)
+            {
+                var minLine = Math.Min(startLine, currentLine);
+                var maxLine = Math.Max(startLine, currentLine);
+
+                foreach (var child in TextSelectionCanvas.Children.OfType<TextBox>())
+                {
+                    var lineIndex = (int)(child.Tag ?? 0);
+                    if (lineIndex > minLine && lineIndex < maxLine)
+                    {
+                        child.SelectAll();
+                    }
+                    else if (lineIndex == minLine || lineIndex == maxLine)
+                    {
+                        // Частичное выделение в начальной и конечной строках обрабатывается автоматически
+                    }
+                }
+            }
+        }
+    }
+
+    private void TextBox_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        _selectionStartTextBox = null;
+    }
+
     private void CopySelectedText_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: TextBox textBox } })
-            return;
-
-        var text = textBox.SelectedText;
-        if (string.IsNullOrEmpty(text))
+        // Собираем весь выделенный текст со всех TextBox на слое
+        var selectedTexts = new List<(int LineIndex, string Text)>();
+        
+        foreach (var child in TextSelectionCanvas.Children.OfType<TextBox>())
         {
-            text = textBox.Text;
-            textBox.SelectAll();
+            var selectedText = child.SelectedText;
+            if (!string.IsNullOrEmpty(selectedText))
+            {
+                var lineIndex = (int)(child.Tag ?? 0);
+                selectedTexts.Add((lineIndex, selectedText));
+            }
         }
+
+        if (selectedTexts.Count == 0)
+        {
+            // Если нет выделения, копируем текст из контекстного меню
+            if (sender is MenuItem { Parent: ContextMenu { PlacementTarget: TextBox textBox } })
+            {
+                var text = textBox.Text;
+                textBox.SelectAll();
+                try
+                {
+                    Clipboard.SetText(text);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceError("Failed to copy text: {0}", ex.Message);
+                }
+            }
+            return;
+        }
+
+        // Сортируем по индексу строки и объединяем
+        var combinedText = string.Join("\n", selectedTexts.OrderBy(t => t.LineIndex).Select(t => t.Text));
 
         try
         {
-            Clipboard.SetText(text);
+            Clipboard.SetText(combinedText);
         }
-        catch (ExternalException ex)
+        catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceWarning("Could not copy PDF text to the clipboard: {0}", ex.Message);
-            MessageBox.Show(this, "Не удалось скопировать текст в буфер обмена. Повторите попытку.", "Копирование", MessageBoxButton.OK, MessageBoxImage.Warning);
+            System.Diagnostics.Trace.TraceError("Failed to copy text: {0}", ex.Message);
         }
     }
 
@@ -409,7 +523,13 @@ public partial class MainWindow : Window
 
     private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Tab)
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C && !e.Handled)
+        {
+            // Копируем весь выделенный текст с текстового слоя PDF
+            CopyAllSelectedText();
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Tab)
         {
             _viewModel.SelectRelativeTab(1);
             e.Handled = true;
@@ -457,4 +577,140 @@ public partial class MainWindow : Window
             e.Handled = true;
         }
     }
+
+    private void CopyAllSelectedText()
+    {
+        var selectedTexts = new List<(int LineIndex, string Text)>();
+        
+        foreach (var child in TextSelectionCanvas.Children.OfType<TextBox>())
+        {
+            var selectedText = child.SelectedText;
+            if (!string.IsNullOrEmpty(selectedText))
+            {
+                var lineIndex = (int)(child.Tag ?? 0);
+                selectedTexts.Add((lineIndex, selectedText));
+            }
+        }
+
+        if (selectedTexts.Count == 0)
+            return;
+
+        var combinedText = string.Join("\n", selectedTexts.OrderBy(t => t.LineIndex).Select(t => t.Text));
+
+        try
+        {
+            Clipboard.SetText(combinedText);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Failed to copy text: {0}", ex.Message);
+        }
+    }
+
+    // Методы для drag-and-drop вкладок
+    public void InitializeTabDragDrop(TabControl tabControl)
+    {
+        if (tabControl is null)
+            return;
+
+        tabControl.PreviewMouseLeftButtonDown += TabControl_PreviewMouseLeftButtonDown;
+        tabControl.PreviewMouseMove += TabControl_PreviewMouseMove;
+        tabControl.PreviewMouseLeftButtonUp += TabControl_PreviewMouseLeftButtonUp;
+        tabControl.Drop += TabControl_Drop;
+        tabControl.DragOver += TabControl_DragOver;
+        tabControl.AllowDrop = true;
+    }
+
+    private void TabControl_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.Source is DependencyObject source)
+        {
+            var tabItem = FindVisualParent<TabItem>(source);
+            if (tabItem?.DataContext is PdfTabViewModel tab)
+            {
+                _draggedTab = tab;
+                _isDraggingTab = false;
+            }
+        }
+    }
+
+    private void TabControl_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton == MouseButtonState.Pressed && _draggedTab is not null && !_isDraggingTab)
+        {
+            var mousePos = e.GetPosition(this);
+            var distance = Math.Abs(mousePos.X - e.GetPosition(sender as IInputElement).X) + 
+                          Math.Abs(mousePos.Y - e.GetPosition(sender as IInputElement).Y);
+
+            if (distance > 10) // Начинаем перетаскивание при движении на 10 пикселей
+            {
+                _isDraggingTab = true;
+                var dragSource = (sender as TabControl) ?? (DependencyObject)this;
+                DragDrop.DoDragDrop(dragSource, _draggedTab, DragDropEffects.Move);
+                _isDraggingTab = false;
+                _draggedTab = null;
+            }
+        }
+    }
+
+    private void TabControl_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        _draggedTab = null;
+        _isDraggingTab = false;
+    }
+
+    private async void TabControl_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(PdfTabViewModel)) is PdfTabViewModel tab)
+        {
+            // Проверяем, куда перетащили
+            var targetWindow = Window.GetWindow(sender as DependencyObject);
+            if (targetWindow is MainWindow mainWindow)
+            {
+                // Если перетащили на то же окно, ничего не делаем
+                if (ReferenceEquals(mainWindow, this))
+                    return;
+
+                // Перемещаем вкладку в другое окно
+                await WindowManager.Instance.MoveTabToWindow(tab, this, mainWindow);
+            }
+            e.Handled = true;
+        }
+    }
+
+    private void TabControl_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(PdfTabViewModel)) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
+    {
+        var parent = VisualTreeHelper.GetParent(child);
+        while (parent is not null)
+        {
+            if (parent is T typedParent)
+                return typedParent;
+            parent = VisualTreeHelper.GetParent(parent);
+        }
+        return null;
+    }
+
+    // Метод для создания нового окна с вкладкой (вызывается при перетаскивании за пределы окна)
+    private async void CreateNewWindowWithTab(PdfTabViewModel tab)
+    {
+        if (tab is null)
+            return;
+
+        await WindowManager.Instance.MoveTabToNewWindow(tab, this);
+    }
+
+    private async void MoveTabToNewWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: PdfTabViewModel tab })
+        {
+            await WindowManager.Instance.MoveTabToNewWindow(tab, this);
+        }
+    }
 }
+

@@ -65,10 +65,15 @@
                 </StackPanel>
             </DockPanel>
         </Border>
-        <TabControl Grid.Row="1" ItemsSource="{Binding Documents}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}" Style="{StaticResource DocumentTabsStyle}" ToolTip="Открытые документы">
+        <TabControl x:Name="DocumentTabs" Grid.Row="1" ItemsSource="{Binding Documents}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}" Style="{StaticResource DocumentTabsStyle}" ToolTip="Открытые документы">
             <TabControl.ItemTemplate>
                 <DataTemplate>
                     <DockPanel LastChildFill="True" ToolTip="{Binding ToolTip}">
+                        <DockPanel.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Открыть в новом окне" Click="MoveTabToNewWindow_Click" />
+                            </ContextMenu>
+                        </DockPanel.ContextMenu>
                         <Button DockPanel.Dock="Right" Content="×" FontSize="16" Padding="4,0" Margin="8,0,0,0" Background="Transparent" ToolTip="Закрыть вкладку"
                                 Command="{Binding DataContext.CloseTabCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                         <TextBlock Text="{Binding Title}" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
