@@ -55,8 +55,29 @@ public sealed class WindowLayoutStore
 
 public sealed record WindowLayout(double Width, double Height, double Left, double Top, bool IsMaximized)
 {
+    private const double MinimumVisibleSize = 120;
+
     public bool IsValid =>
         double.IsFinite(Width) && Width is >= 720 and <= 10_000 &&
         double.IsFinite(Height) && Height is >= 500 and <= 10_000 &&
         double.IsFinite(Left) && double.IsFinite(Top);
+
+    public WindowLayout ConstrainToDesktop(double desktopLeft, double desktopTop, double desktopWidth, double desktopHeight)
+    {
+        if (!IsValid || !double.IsFinite(desktopLeft) || !double.IsFinite(desktopTop) ||
+            !double.IsFinite(desktopWidth) || !double.IsFinite(desktopHeight) ||
+            desktopWidth <= 0 || desktopHeight <= 0)
+            return this;
+
+        var visibleWidth = Math.Min(MinimumVisibleSize, Width);
+        var visibleHeight = Math.Min(MinimumVisibleSize, Height);
+        var right = desktopLeft + desktopWidth;
+        var bottom = desktopTop + desktopHeight;
+
+        return this with
+        {
+            Left = Math.Clamp(Left, desktopLeft - Width + visibleWidth, right - visibleWidth),
+            Top = Math.Clamp(Top, desktopTop - Height + visibleHeight, bottom - visibleHeight)
+        };
+    }
 }

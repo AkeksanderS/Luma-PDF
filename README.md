@@ -42,7 +42,7 @@ Review the generated publish folder for native PDFium files and retain all requi
 
 ## Windows installer and PDF default app
 
-The self-contained publish output can be packaged with Inno Setup using `installer/LumaPdf.iss`. The generated installer is `artifacts/installer/LumaPdf-Setup-1.2.0-win-x64.exe`. It installs Luma PDF, adds Start menu shortcuts, and registers the app as a handler candidate for `.pdf`. It does not change the Windows default app without the user's confirmation.
+The self-contained publish output can be packaged with Inno Setup using `installer/LumaPdf.iss`. The generated installer is `artifacts/installer/LumaPdf-Setup-1.2.1-win-x64.exe`. It installs Luma PDF, adds Start menu shortcuts, and registers the app as a handler candidate for `.pdf`. It does not change the Windows default app without the user's confirmation.
 
 After installation, choose Luma PDF in **Settings → Apps → Default apps**: search for `.pdf` (or select the current PDF app and change its `.pdf` association), then choose **Luma PDF**. Windows may show a confirmation step. Opening a PDF from Explorer passes its path to Luma PDF.
 

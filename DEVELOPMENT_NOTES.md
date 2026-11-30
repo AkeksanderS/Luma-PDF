@@ -39,7 +39,7 @@ C:\Users\DEVSYS\AppData\Local\Programs\Inno" "Setup" "6\ISCC.exe installer\LumaP
 
 **ВАЖНО:** Не задавайте `RuntimeIdentifier` и `SelfContained` постоянно в `.csproj`: это ломает ссылку тестового проекта. Для автономного выпуска передавайте `-r win-x64 --self-contained true` именно команде `dotnet publish`.
 
-Актуальная self-contained сборка win-x64 находится в `src/LumaPdf.App/bin/Release/net10.0-windows/win-x64/publish`; установщик — `artifacts/installer/LumaPdf-Setup-1.2.0-win-x64.exe`. Текущая проверка: `dotnet test LumaPdf.sln -c Release` (28 тестов успешно). Непрерывную прокрутку, выделение текста на реальных PDF и повторное открытие файла из Проводника дополнительно проверяйте вручную.
+Актуальная self-contained сборка win-x64 находится в `src/LumaPdf.App/bin/Release/net10.0-windows/win-x64/publish`; установщик — `artifacts/installer/LumaPdf-Setup-1.2.1-win-x64.exe`. Текущая проверка: `dotnet test LumaPdf.sln -c Release` (30 тестов успешно). Непрерывную прокрутку, выделение текста на реальных PDF и повторное открытие файла из Проводника дополнительно проверяйте вручную. Положение окна ограничивается виртуальным рабочим столом, поэтому приложение не должно открываться вне видимых экранов.
 
 ## Предлагаемый порядок улучшений
 

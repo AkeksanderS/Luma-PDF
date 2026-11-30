@@ -50,11 +50,16 @@ public partial class MainWindow : Window
         if (layout is null)
             return;
 
-        Width = Math.Max(MinWidth, layout.Width);
-        Height = Math.Max(MinHeight, layout.Height);
-        Left = layout.Left;
-        Top = layout.Top;
-        WindowState = layout.IsMaximized ? WindowState.Maximized : WindowState.Normal;
+        var constrainedLayout = layout.ConstrainToDesktop(
+            SystemParameters.VirtualScreenLeft,
+            SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth,
+            SystemParameters.VirtualScreenHeight);
+        Width = Math.Max(MinWidth, constrainedLayout.Width);
+        Height = Math.Max(MinHeight, constrainedLayout.Height);
+        Left = constrainedLayout.Left;
+        Top = constrainedLayout.Top;
+        WindowState = constrainedLayout.IsMaximized ? WindowState.Maximized : WindowState.Normal;
     }
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
