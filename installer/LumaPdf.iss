@@ -1,5 +1,5 @@
 #define AppName "Luma PDF"
-#define AppVersion "1.1.0"
+#define AppVersion "1.2.0"
 #define AppPublisher "Luma PDF"
 #define AppExeName "LumaPdf.exe"
 
@@ -8,6 +8,8 @@ AppId={{F75AB713-5A3C-4826-9E55-3E095E023B7C}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName={#AppName}
 DefaultDirName={autopf}\Luma PDF
 DefaultGroupName={#AppName}
 UninstallDisplayIcon={app}\{#AppExeName}

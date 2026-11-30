@@ -232,36 +232,97 @@
                 </TabControl>
             </Border>
             <Grid Grid.Column="1">
-                <ScrollViewer x:Name="DocumentScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="24">
-                    <Grid MinWidth="400" MinHeight="360">
-                        <Image x:Name="PdfPageImage" Source="{Binding SelectedTab.PageImage}" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="True" SizeChanged="PdfPageImage_SizeChanged" MouseLeftButtonUp="PdfPageImage_MouseLeftButtonUp" />
-                        <Canvas x:Name="TextSelectionCanvas" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="True" />
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="500" Visibility="{Binding HasDocument, Converter={StaticResource InverseBooleanConverter}}">
-                            <TextBlock Text="Ваши документы — в одном месте" FontSize="25" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,12" />
-                            <TextBlock Text="Откройте PDF-файл или перетащите его сюда. Документы обрабатываются локально." Foreground="{DynamicResource MutedBrush}" FontSize="14" TextAlignment="Center" TextWrapping="Wrap" Margin="10,0,10,20" />
-                            <Button Content="Выбрать файл" Click="OpenButton_Click" HorizontalAlignment="Center" Padding="20,10" Background="{DynamicResource AccentBrush}" />
-                        </StackPanel>
-                        <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14" Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="12,7">
-                            <Border.Style>
-                                <Style TargetType="Border">
+                <ListBox x:Name="DocumentPagesList"
+                         ItemsSource="{Binding SelectedTab.Pages}"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Padding="24"
+                         SelectionMode="Single"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         PreviewMouseMove="DocumentPagesList_PreviewMouseMove"
+                         PreviewMouseLeftButtonUp="DocumentPagesList_PreviewMouseLeftButtonUp">
+                    <ListBox.Style>
+                        <Style TargetType="ListBox">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasDocument}" Value="False">
                                     <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <MultiDataTrigger>
-                                            <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding HasDocument}" Value="True" />
-                                                <Condition Binding="{Binding SelectedTab.IsBusy}" Value="True" />
-                                            </MultiDataTrigger.Conditions>
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </MultiDataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <TextBlock Text="Загрузка страницы…" Foreground="{DynamicResource MutedBrush}" />
-                        </Border>
-                    </Grid>
-                </ScrollViewer>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ListBox.Style>
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Center" />
+                            <Setter Property="VerticalContentAlignment" Value="Top" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,0,0,18" />
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Focusable" Value="False" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="White" MinHeight="680" Loaded="DocumentPage_Loaded">
+                                <Grid>
+                                    <Image x:Name="PageImage"
+                                           Source="{Binding PageImage}"
+                                           Stretch="None"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Top"
+                                           SnapsToDevicePixels="True" />
+                                    <Canvas x:Name="PageTextSelectionCanvas"
+                                            Width="{Binding ActualWidth, ElementName=PageImage}"
+                                            Height="{Binding ActualHeight, ElementName=PageImage}"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Top"
+                                            Background="Transparent"
+                                            ToolTip="Потяните мышью для выделения текста. Ctrl+A — выделить весь доступный текст, Ctrl+C — копировать."
+                                            MouseLeftButtonDown="TextSelectionCanvas_MouseLeftButtonDown"
+                                            MouseMove="TextSelectionCanvas_MouseMove"
+                                            MouseLeftButtonUp="TextSelectionCanvas_MouseLeftButtonUp"
+                                            MouseRightButtonUp="PageCanvas_MouseRightButtonUp">
+                                        <Canvas.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Копировать" Click="CopySelectedText_Click" />
+                                            </ContextMenu>
+                                        </Canvas.ContextMenu>
+                                    </Canvas>
+                                    <Border HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource PanelBrush}" CornerRadius="10" Padding="12,7">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="Загрузка страницы…" Foreground="{DynamicResource MutedBrush}" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="500" Visibility="{Binding HasDocument, Converter={StaticResource InverseBooleanConverter}}">
+                    <TextBlock Text="Ваши документы — в одном месте" FontSize="25" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,12" />
+                    <TextBlock Text="Откройте PDF-файл или перетащите его сюда. Документы обрабатываются локально." Foreground="{DynamicResource MutedBrush}" FontSize="14" TextAlignment="Center" TextWrapping="Wrap" Margin="10,0,10,20" />
+                    <Button Content="Выбрать файл" Click="OpenButton_Click" HorizontalAlignment="Center" Padding="20,10" Background="{DynamicResource AccentBrush}" />
+                </StackPanel>
                 <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16" Background="{DynamicResource PanelBrush}" CornerRadius="10" Padding="12,7" Visibility="{Binding HasDocument, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <TextBlock x:Name="NotePlacementText" Text="Щёлкните по странице, чтобы выбрать место заметки" Foreground="{DynamicResource MutedBrush}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="NotePlacementText" Text="Щёлкните правой кнопкой по странице, чтобы выбрать место заметки" Foreground="{DynamicResource MutedBrush}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
                 </Border>
                 <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16" Background="{DynamicResource PanelBrush}" CornerRadius="10" Padding="12,7">
                     <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource MutedBrush}" MaxWidth="400" TextTrimming="CharacterEllipsis" />

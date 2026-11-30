@@ -19,6 +19,7 @@ public sealed class MainViewModelTests
         Assert.Single(viewModel.Documents);
         Assert.Equal("sample.pdf", viewModel.SelectedTab?.Title);
         Assert.Equal(3, viewModel.SelectedTab?.Document.PageCount);
+        Assert.Equal(new[] { 1, 2, 3 }, viewModel.SelectedTab?.Pages.Select(page => page.PageNumber));
         Assert.Equal(1, viewModel.SelectedTab?.CurrentPage);
         Assert.Equal(new[] { 1, 2, 3 }, viewModel.SelectedTab?.Thumbnails.Select(thumbnail => thumbnail.PageNumber));
         Assert.Equal(new[] { 0 }, renderer.RenderedPages);

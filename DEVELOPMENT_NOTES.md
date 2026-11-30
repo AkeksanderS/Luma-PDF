@@ -7,10 +7,11 @@
 - WPF-приложение на C#, `net10.0-windows`, Windows x64.
 - `src/LumaPdf.App/Views/MainWindow.xaml` и `.xaml.cs` — основное окно и обработчики UI.
 - `src/LumaPdf.App/ViewModels/MainViewModel.cs` — открытые документы/вкладки и команды навигации.
-- `src/LumaPdf.App/ViewModels/PdfTabViewModel.cs` — состояние каждой вкладки: текущая страница, масштаб, асинхронная отрисовка.
+- `src/LumaPdf.App/ViewModels/PdfTabViewModel.cs` — состояние вкладки, масштаб и коллекция всех страниц документа; `PdfPageViewModel.cs` лениво рендерит видимые страницы.
 - `src/LumaPdf.App/ViewModels/PageThumbnailViewModel.cs` — ленивый preview страницы; видимые миниатюры кэшируются во вкладке, при ошибке рендер повторяется один раз, затем показывается ручная кнопка повтора.
 - `src/LumaPdf.App/Services/IPdfRenderingService.cs` — контракт открытия и отрисовки; `PdfiumRenderingService.cs` — PDFium через пакет PDFtoImage.
-- `src/LumaPdf.App/Services/PdfTextSearchService.cs` — асинхронный поиск текста с PdfPig; `PdfTextLayerService.cs` извлекает строки и нормализованные координаты для мышиного выделения/копирования. В окне прозрачные readonly-текстовые поля поверх отрендеренной страницы.
+- `src/LumaPdf.App/Services/PdfTextSearchService.cs` — асинхронный поиск текста с PdfPig; `PdfTextLayerService.cs` извлекает строки и нормализованные координаты. `PdfTextSelection.cs` хранит общий диапазон выделения и собирает текст в порядке страниц/строк.
+- `src/LumaPdf.App/Services/SingleInstanceService.cs` — именованный канал для передачи PDF из нового процесса уже открытому окну.
 - `src/LumaPdf.App/Services/PdfDocumentEditingService.cs` — текущие операции с PDF через PDFsharp (заметка и поворот, сохраняются в копию).
 - `tests/LumaPdf.Tests/` — xUnit-тесты view model и PDF-операций.
 - `installer/LumaPdf.iss` — сценарий Inno Setup; publish и готовый установщик находятся в `src/LumaPdf.App/bin/Release/.../publish` и `artifacts/installer`.
@@ -33,10 +34,12 @@ dotnet restore LumaPdf.sln
 dotnet build LumaPdf.sln -c Release
 dotnet test LumaPdf.sln -c Release
 dotnet publish src/LumaPdf.App/LumaPdf.App.csproj -c Release -r win-x64 --self-contained true
-& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\LumaPdf.iss
+C:\Users\DEVSYS\AppData\Local\Programs\Inno" "Setup" "6\ISCC.exe installer\LumaPdf.iss
 ```
 
-Актуальная self-contained сборка win-x64 находится в `src/LumaPdf.App/bin/Release/net10.0-windows/win-x64/publish`; установщик — `artifacts/installer/LumaPdf-Setup-1.0.0-win-x64.exe`. Текущая проверка: `dotnet test LumaPdf.sln -c Release` (24 теста успешно). Выделение текста и миниатюры дополнительно требуют ручной проверки на реальных PDF.
+**ВАЖНО:** Не задавайте `RuntimeIdentifier` и `SelfContained` постоянно в `.csproj`: это ломает ссылку тестового проекта. Для автономного выпуска передавайте `-r win-x64 --self-contained true` именно команде `dotnet publish`.
+
+Актуальная self-contained сборка win-x64 находится в `src/LumaPdf.App/bin/Release/net10.0-windows/win-x64/publish`; установщик — `artifacts/installer/LumaPdf-Setup-1.2.0-win-x64.exe`. Текущая проверка: `dotnet test LumaPdf.sln -c Release` (28 тестов успешно). Непрерывную прокрутку, выделение текста на реальных PDF и повторное открытие файла из Проводника дополнительно проверяйте вручную.
 
 ## Предлагаемый порядок улучшений
 

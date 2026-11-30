@@ -4,12 +4,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Collections.Specialized;
 using System.ComponentModel;
 using LumaPdf.Models;
 using LumaPdf.Services;
 using LumaPdf.ViewModels;
 using Microsoft.Win32;
+using Rectangle = System.Windows.Shapes.Rectangle;
 
 namespace LumaPdf.Views;
 
@@ -22,7 +22,12 @@ public partial class MainWindow : Window
     private Point? _notePosition;
     private string? _notePositionDocumentPath;
     private int _notePositionPage;
-    private PdfTabViewModel? _textLayerTab;
+    private PdfTextSelectionPosition? _selectionAnchor;
+    private PdfTextSelection? _textSelection;
+    private bool _isSelectingText;
+    private Point _tabDragStart;
+    private bool _isDraggingTab;
+    private PdfTabViewModel? _draggedTab;
 
     public MainViewModel ViewModel => _viewModel;
 
@@ -33,12 +38,7 @@ public partial class MainWindow : Window
         Closing += MainWindow_Closing;
         DataContext = _viewModel;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
-        BindTextLayer(_viewModel.SelectedTab);
-        
-        // Регистрируем окно в менеджере
         WindowManager.Instance.RegisterWindow(this);
-        
-        // Инициализируем drag-and-drop для вкладок
         Loaded += (_, _) => InitializeTabDragDrop(DocumentTabs);
     }
 
@@ -94,7 +94,10 @@ public partial class MainWindow : Window
     private async void ThumbnailList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ThumbnailList.SelectedValue is int page && _viewModel.SelectedTab is { } tab && page != tab.CurrentPage)
+        {
             await tab.NavigateAsync(page);
+            ScrollToPage(tab, page);
+        }
     }
 
     private async void ThumbnailItem_Loaded(object sender, RoutedEventArgs e)
@@ -115,7 +118,10 @@ public partial class MainWindow : Window
     private async void SearchResults_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (sender is ListBox { SelectedItem: PdfSearchResult result } && _viewModel.SelectedTab is { } tab)
+        {
             await tab.NavigateAsync(result.PageNumber);
+            ScrollToPage(tab, result.PageNumber);
+        }
     }
 
     private async void AddNote_Click(object sender, RoutedEventArgs e)
@@ -126,7 +132,7 @@ public partial class MainWindow : Window
             return;
         if (_notePosition is null || !string.Equals(_notePositionDocumentPath, tab.Document.FilePath, StringComparison.OrdinalIgnoreCase) || _notePositionPage != tab.CurrentPage)
         {
-            MessageBox.Show(this, "Сначала щёлкните по странице, чтобы выбрать место заметки.", "Не выбрано место", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "Сначала щёлкните правой кнопкой по странице, чтобы выбрать место заметки.", "Не выбрано место", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -147,7 +153,7 @@ public partial class MainWindow : Window
             await _documentEditingService.AddNoteCopyAsync(tab.Document.FilePath, tab.CurrentPage, note, _notePosition.Value.X, _notePosition.Value.Y, dialog.FileName);
             NoteTextBox.Clear();
             _notePosition = null;
-            NotePlacementText.Text = "Щёлкните по странице, чтобы выбрать место заметки";
+            NotePlacementText.Text = "Щёлкните правой кнопкой по странице, чтобы выбрать место заметки";
             await OpenDocumentAsync(dialog.FileName);
         }
         catch (Exception ex)
@@ -157,212 +163,223 @@ public partial class MainWindow : Window
         }
     }
 
-    private void PdfPageImage_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        var tab = _viewModel.SelectedTab;
-        if (tab is null || PdfPageImage.ActualWidth <= 0 || PdfPageImage.ActualHeight <= 0)
-            return;
-
-        var point = e.GetPosition(PdfPageImage);
-        _notePosition = new Point(Math.Clamp(point.X / PdfPageImage.ActualWidth, 0, 1), Math.Clamp(point.Y / PdfPageImage.ActualHeight, 0, 1));
-        _notePositionDocumentPath = tab.Document.FilePath;
-        _notePositionPage = tab.CurrentPage;
-        NotePlacementText.Text = $"Место заметки выбрано · стр. {tab.CurrentPage}";
-    }
-
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.SelectedTab))
-            BindTextLayer(_viewModel.SelectedTab);
+            ClearTextSelection();
     }
 
-    private void BindTextLayer(PdfTabViewModel? tab)
+    private async void DocumentPage_Loaded(object sender, RoutedEventArgs e)
     {
-        if (_textLayerTab is not null)
-            _textLayerTab.TextLines.CollectionChanged -= TextLines_CollectionChanged;
-
-        _textLayerTab = tab;
-        if (_textLayerTab is not null)
-            _textLayerTab.TextLines.CollectionChanged += TextLines_CollectionChanged;
-
-        RebuildTextSelectionLayer();
+        if (sender is FrameworkElement { DataContext: PdfPageViewModel page } && _viewModel.SelectedTab is { } tab)
+        {
+            await page.EnsureLoadedAsync(tab.Zoom);
+            UpdateSelectionHighlights();
+        }
     }
 
-    private void TextLines_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => RebuildTextSelectionLayer();
-
-    private void PdfPageImage_SizeChanged(object sender, SizeChangedEventArgs e) => RebuildTextSelectionLayer();
-
-    private void RebuildTextSelectionLayer()
+    private void TextSelectionCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        TextSelectionCanvas.Children.Clear();
-        var width = PdfPageImage.ActualWidth;
-        var height = PdfPageImage.ActualHeight;
-        TextSelectionCanvas.Width = width;
-        TextSelectionCanvas.Height = height;
-        if (width <= 0 || height <= 0 || _textLayerTab is null)
+        if (sender is not Canvas canvas || !TryGetSelectionPosition(canvas, e.GetPosition(canvas), out var position))
             return;
 
-        // Создаём единый TextBox для всего текста на странице
-        var allLinesText = new System.Text.StringBuilder();
-        var linePositions = new List<(double Left, double Top, double Width, double Height, int StartIndex)>();
-        int currentIndex = 0;
+        _selectionAnchor = position;
+        _textSelection = new PdfTextSelection(position, position);
+        _isSelectingText = true;
+        _viewModel.SelectedTab!.CurrentPage = position.PageNumber;
+        Mouse.Capture(DocumentPagesList);
+        UpdateSelectionHighlights();
+        e.Handled = true;
+    }
 
-        foreach (var line in _textLayerTab.TextLines)
-        {
-            var left = Math.Clamp(line.Left, 0, 1) * width;
-            var top = Math.Clamp(line.Top, 0, 1) * height;
-            var lineWidth = Math.Clamp(line.Width, 0, 1 - Math.Clamp(line.Left, 0, 1)) * width;
-            var lineHeight = Math.Clamp(line.Height, 0, 1 - Math.Clamp(line.Top, 0, 1)) * height;
-            
-            if (lineWidth > 0 && lineHeight > 0)
-            {
-                linePositions.Add((left, top, lineWidth, lineHeight, currentIndex));
-                allLinesText.Append(line.Text);
-                currentIndex += line.Text.Length;
-                
-                // Добавляем разрыв строки для разделения
-                if (_textLayerTab.TextLines.IndexOf(line) < _textLayerTab.TextLines.Count - 1)
-                {
-                    allLinesText.Append('\n');
-                    currentIndex++;
-                }
-            }
-        }
+    private void TextSelectionCanvas_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_isSelectingText && sender is Canvas canvas)
+            UpdateTextSelection(canvas, e.GetPosition(canvas));
+    }
 
-        if (linePositions.Count == 0)
+    private void TextSelectionCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => CompleteTextSelection();
+
+    private void DocumentPagesList_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isSelectingText || e.LeftButton != MouseButtonState.Pressed)
             return;
 
-        // Создаём отдельный TextBox для каждой строки, но с поддержкой выделения через строки
-        foreach (var (left, top, lineWidth, lineHeight, startIndex) in linePositions)
-        {
-            var lineIndex = linePositions.IndexOf((left, top, lineWidth, lineHeight, startIndex));
-            var lineText = _textLayerTab.TextLines[lineIndex].Text;
-
-            var textBox = new TextBox
-            {
-                Text = lineText,
-                IsReadOnly = true,
-                IsTabStop = false,
-                AcceptsReturn = false,
-                TextWrapping = TextWrapping.NoWrap,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-                Padding = new Thickness(0),
-                BorderThickness = new Thickness(0),
-                Background = Brushes.Transparent,
-                Foreground = Brushes.Transparent,
-                SelectionBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#806D5EF5")),
-                SelectionTextBrush = Brushes.White,
-                FontSize = Math.Max(1, lineHeight * 0.78),
-                Width = lineWidth,
-                Height = Math.Max(lineHeight, 1),
-                ToolTip = "Выделите текст мышью; Ctrl+C — копировать\nДля выделения нескольких строк используйте Shift+щелчок",
-                Tag = lineIndex
-            };
-
-            // Добавляем обработчик для выделения через несколько строк
-            textBox.PreviewMouseDown += TextBox_PreviewMouseDown;
-            textBox.PreviewMouseMove += TextBox_PreviewMouseMove;
-            textBox.PreviewMouseUp += TextBox_PreviewMouseUp;
-
-            var copyMenuItem = new MenuItem { Header = "Копировать" };
-            copyMenuItem.Click += CopySelectedText_Click;
-            textBox.ContextMenu = new ContextMenu();
-            textBox.ContextMenu.Items.Add(copyMenuItem);
-            Canvas.SetLeft(textBox, left);
-            Canvas.SetTop(textBox, top);
-            TextSelectionCanvas.Children.Add(textBox);
-        }
+        var canvas = FindCanvasAt(e.GetPosition(DocumentPagesList));
+        if (canvas is not null)
+            UpdateTextSelection(canvas, e.GetPosition(canvas));
     }
 
-    private TextBox? _selectionStartTextBox;
-    private int _selectionStartIndex;
-    private bool _isDraggingTab;
-    private PdfTabViewModel? _draggedTab;
+    private void DocumentPagesList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) => CompleteTextSelection();
 
-    private void TextBox_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    private void PageCanvas_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (sender is TextBox textBox)
-        {
-            _selectionStartTextBox = textBox;
-            _selectionStartIndex = textBox.SelectionStart;
-        }
-    }
-
-    private void TextBox_PreviewMouseMove(object sender, MouseEventArgs e)
-    {
-        if (e.LeftButton == MouseButtonState.Pressed && _selectionStartTextBox is not null && sender is TextBox currentTextBox)
-        {
-            // Выделяем текст в промежуточных строках при перетаскивании
-            var startLine = (int)(_selectionStartTextBox.Tag ?? 0);
-            var currentLine = (int)(currentTextBox.Tag ?? 0);
-
-            if (startLine != currentLine)
-            {
-                var minLine = Math.Min(startLine, currentLine);
-                var maxLine = Math.Max(startLine, currentLine);
-
-                foreach (var child in TextSelectionCanvas.Children.OfType<TextBox>())
-                {
-                    var lineIndex = (int)(child.Tag ?? 0);
-                    if (lineIndex > minLine && lineIndex < maxLine)
-                    {
-                        child.SelectAll();
-                    }
-                    else if (lineIndex == minLine || lineIndex == maxLine)
-                    {
-                        // Частичное выделение в начальной и конечной строках обрабатывается автоматически
-                    }
-                }
-            }
-        }
-    }
-
-    private void TextBox_PreviewMouseUp(object sender, MouseButtonEventArgs e)
-    {
-        _selectionStartTextBox = null;
-    }
-
-    private void CopySelectedText_Click(object sender, RoutedEventArgs e)
-    {
-        // Собираем весь выделенный текст со всех TextBox на слое
-        var selectedTexts = new List<(int LineIndex, string Text)>();
-        
-        foreach (var child in TextSelectionCanvas.Children.OfType<TextBox>())
-        {
-            var selectedText = child.SelectedText;
-            if (!string.IsNullOrEmpty(selectedText))
-            {
-                var lineIndex = (int)(child.Tag ?? 0);
-                selectedTexts.Add((lineIndex, selectedText));
-            }
-        }
-
-        if (selectedTexts.Count == 0)
-        {
-            // Если нет выделения, копируем текст из контекстного меню
-            if (sender is MenuItem { Parent: ContextMenu { PlacementTarget: TextBox textBox } })
-            {
-                var text = textBox.Text;
-                textBox.SelectAll();
-                try
-                {
-                    Clipboard.SetText(text);
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Trace.TraceError("Failed to copy text: {0}", ex.Message);
-                }
-            }
+        if (sender is not Canvas { DataContext: PdfPageViewModel page } canvas || _viewModel.SelectedTab is not { } tab ||
+            canvas.ActualWidth <= 0 || canvas.ActualHeight <= 0)
             return;
+
+        var point = e.GetPosition(canvas);
+        _notePosition = new Point(
+            Math.Clamp(point.X / canvas.ActualWidth, 0, 1),
+            Math.Clamp(point.Y / canvas.ActualHeight, 0, 1));
+        _notePositionDocumentPath = tab.Document.FilePath;
+        _notePositionPage = page.PageNumber;
+        tab.CurrentPage = page.PageNumber;
+        NotePlacementText.Text = $"Место заметки выбрано · стр. {page.PageNumber}";
+    }
+
+    private void UpdateTextSelection(Canvas canvas, Point point)
+    {
+        if (_selectionAnchor is null || !TryGetSelectionPosition(canvas, point, out var position))
+            return;
+
+        _textSelection = new PdfTextSelection(_selectionAnchor, position);
+        _viewModel.SelectedTab!.CurrentPage = position.PageNumber;
+        UpdateSelectionHighlights();
+    }
+
+    private void CompleteTextSelection()
+    {
+        if (!_isSelectingText)
+            return;
+
+        _isSelectingText = false;
+        Mouse.Capture(null);
+    }
+
+    private bool TryGetSelectionPosition(Canvas canvas, Point point, out PdfTextSelectionPosition position)
+    {
+        position = default!;
+        if (canvas.DataContext is not PdfPageViewModel page || page.TextLines.Count == 0 ||
+            canvas.ActualWidth <= 0 || canvas.ActualHeight <= 0)
+            return false;
+
+        var normalizedY = Math.Clamp(point.Y / canvas.ActualHeight, 0, 1);
+        var lineIndex = Enumerable.Range(0, page.TextLines.Count)
+            .OrderBy(index => Math.Abs((page.TextLines[index].Top + page.TextLines[index].Height / 2) - normalizedY))
+            .First();
+        var line = page.TextLines[lineIndex];
+        var normalizedX = Math.Clamp(point.X / canvas.ActualWidth, line.Left, line.Left + line.Width);
+        var characterIndex = line.Width <= 0 || line.Text.Length == 0
+            ? 0
+            : Math.Clamp((int)Math.Round((normalizedX - line.Left) / line.Width * line.Text.Length), 0, line.Text.Length);
+
+        position = new PdfTextSelectionPosition(page.PageNumber, lineIndex, characterIndex);
+        return true;
+    }
+
+    private Canvas? FindCanvasAt(Point point)
+    {
+        var hit = VisualTreeHelper.HitTest(DocumentPagesList, point)?.VisualHit;
+        while (hit is not null)
+        {
+            if (hit is Canvas { Name: "PageTextSelectionCanvas" } canvas)
+                return canvas;
+            hit = VisualTreeHelper.GetParent(hit);
         }
 
-        // Сортируем по индексу строки и объединяем
-        var combinedText = string.Join("\n", selectedTexts.OrderBy(t => t.LineIndex).Select(t => t.Text));
+        return null;
+    }
+
+    private void UpdateSelectionHighlights()
+    {
+        foreach (var canvas in FindVisualChildren<Canvas>(DocumentPagesList).Where(canvas => canvas.Name == "PageTextSelectionCanvas"))
+        {
+            canvas.Children.Clear();
+            if (_textSelection is null || canvas.DataContext is not PdfPageViewModel page ||
+                canvas.ActualWidth <= 0 || canvas.ActualHeight <= 0)
+                continue;
+
+            for (var lineIndex = 0; lineIndex < page.TextLines.Count; lineIndex++)
+            {
+                var line = page.TextLines[lineIndex];
+                var selection = PdfTextSelection.GetLineRange(_textSelection, page.PageNumber, lineIndex, line.Text.Length);
+                if (selection is not { } range || line.Text.Length == 0)
+                    continue;
+
+                var lineLeft = Math.Clamp(line.Left, 0, 1) * canvas.ActualWidth;
+                var lineTop = Math.Clamp(line.Top, 0, 1) * canvas.ActualHeight;
+                var lineWidth = Math.Clamp(line.Width, 0, 1 - Math.Clamp(line.Left, 0, 1)) * canvas.ActualWidth;
+                var lineHeight = Math.Clamp(line.Height, 0, 1 - Math.Clamp(line.Top, 0, 1)) * canvas.ActualHeight;
+                var selectionLeft = lineLeft + lineWidth * range.Start / line.Text.Length;
+                var selectionWidth = lineWidth * range.Length / line.Text.Length;
+                if (selectionWidth <= 0 || lineHeight <= 0)
+                    continue;
+
+                var rectangle = new Rectangle
+                {
+                    Width = selectionWidth,
+                    Height = lineHeight,
+                    Fill = new SolidColorBrush(Color.FromArgb(112, 109, 94, 245)),
+                    IsHitTestVisible = false
+                };
+                Canvas.SetLeft(rectangle, selectionLeft);
+                Canvas.SetTop(rectangle, lineTop);
+                canvas.Children.Add(rectangle);
+            }
+        }
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T typedChild)
+                yield return typedChild;
+            foreach (var descendant in FindVisualChildren<T>(child))
+                yield return descendant;
+        }
+    }
+
+    private void ClearTextSelection()
+    {
+        _selectionAnchor = null;
+        _textSelection = null;
+        _isSelectingText = false;
+        UpdateSelectionHighlights();
+    }
+
+    private async Task SelectAllTextAsync()
+    {
+        if (_viewModel.SelectedTab is not { } tab)
+            return;
+
+        foreach (var page in tab.Pages)
+            await page.EnsureTextLoadedAsync();
+
+        var firstPage = tab.Pages.FirstOrDefault(page => page.TextLines.Any(line => line.Text.Length > 0));
+        var lastPage = tab.Pages.LastOrDefault(page => page.TextLines.Any(line => line.Text.Length > 0));
+        if (firstPage is null || lastPage is null)
+            return;
+
+        var firstLine = firstPage.TextLines.ToList().FindIndex(line => line.Text.Length > 0);
+        var lastLine = lastPage.TextLines.ToList().FindLastIndex(line => line.Text.Length > 0);
+        _selectionAnchor = new PdfTextSelectionPosition(firstPage.PageNumber, firstLine, 0);
+        _textSelection = new PdfTextSelection(
+            _selectionAnchor,
+            new PdfTextSelectionPosition(lastPage.PageNumber, lastLine, lastPage.TextLines[lastLine].Text.Length));
+        UpdateSelectionHighlights();
+    }
+
+    private async void CopySelectedText_Click(object sender, RoutedEventArgs e) => await CopySelectedTextAsync();
+
+    private async Task CopySelectedTextAsync()
+    {
+        if (_textSelection is null || _viewModel.SelectedTab is not { } tab)
+            return;
+
+        var range = _textSelection.Normalized;
+        for (var pageNumber = range.Start.PageNumber; pageNumber <= range.End.PageNumber; pageNumber++)
+            await tab.Pages[pageNumber - 1].EnsureTextLoadedAsync();
+
+        var text = PdfTextSelection.CopyText(tab.Pages.Select(page => (IReadOnlyList<PdfTextLine>)page.TextLines.ToArray()).ToArray(), _textSelection);
+        if (string.IsNullOrEmpty(text))
+            return;
 
         try
         {
-            Clipboard.SetText(combinedText);
+            Clipboard.SetText(text);
         }
         catch (Exception ex)
         {
@@ -490,15 +507,17 @@ public partial class MainWindow : Window
         if (e.Key == Key.Enter)
         {
             await _viewModel.GoToPageCommand.ExecuteAsync(null);
+            if (_viewModel.SelectedTab is { } tab)
+                ScrollToPage(tab, tab.CurrentPage);
             e.Handled = true;
         }
     }
 
     private async void FitWidth_Click(object sender, RoutedEventArgs e) =>
-        await _viewModel.FitToWidthAsync(Math.Max(100, DocumentScrollViewer.ViewportWidth - 52));
+        await _viewModel.FitToWidthAsync(Math.Max(100, DocumentPagesList.ActualWidth - 52));
 
     private async void FitPage_Click(object sender, RoutedEventArgs e) =>
-        await _viewModel.FitPageAsync(Math.Max(100, DocumentScrollViewer.ViewportWidth - 52), Math.Max(100, DocumentScrollViewer.ViewportHeight - 52));
+        await _viewModel.FitPageAsync(Math.Max(100, DocumentPagesList.ActualWidth - 52), Math.Max(100, DocumentPagesList.ActualHeight - 52));
 
     private void ThemeButton_Click(object sender, RoutedEventArgs e)
     {
@@ -523,10 +542,14 @@ public partial class MainWindow : Window
 
     private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C && !e.Handled)
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C && !e.Handled && e.OriginalSource is not TextBox)
         {
-            // Копируем весь выделенный текст с текстового слоя PDF
-            CopyAllSelectedText();
+            await CopySelectedTextAsync();
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.A && !e.Handled && e.OriginalSource is not TextBox)
+        {
+            await SelectAllTextAsync();
             e.Handled = true;
         }
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Tab)
@@ -559,11 +582,15 @@ public partial class MainWindow : Window
         else if (e.Key == Key.PageDown)
         {
             await _viewModel.NextPageCommand.ExecuteAsync(null);
+            if (_viewModel.SelectedTab is { } tab)
+                ScrollToPage(tab, tab.CurrentPage);
             e.Handled = true;
         }
         else if (e.Key == Key.PageUp)
         {
             await _viewModel.PreviousPageCommand.ExecuteAsync(null);
+            if (_viewModel.SelectedTab is { } tab)
+                ScrollToPage(tab, tab.CurrentPage);
             e.Handled = true;
         }
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Add)
@@ -578,33 +605,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void CopyAllSelectedText()
+    private void ScrollToPage(PdfTabViewModel tab, int pageNumber)
     {
-        var selectedTexts = new List<(int LineIndex, string Text)>();
-        
-        foreach (var child in TextSelectionCanvas.Children.OfType<TextBox>())
-        {
-            var selectedText = child.SelectedText;
-            if (!string.IsNullOrEmpty(selectedText))
-            {
-                var lineIndex = (int)(child.Tag ?? 0);
-                selectedTexts.Add((lineIndex, selectedText));
-            }
-        }
-
-        if (selectedTexts.Count == 0)
+        if (pageNumber < 1 || pageNumber > tab.Pages.Count)
             return;
 
-        var combinedText = string.Join("\n", selectedTexts.OrderBy(t => t.LineIndex).Select(t => t.Text));
-
-        try
-        {
-            Clipboard.SetText(combinedText);
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Trace.TraceError("Failed to copy text: {0}", ex.Message);
-        }
+        DocumentPagesList.ScrollIntoView(tab.Pages[pageNumber - 1]);
     }
 
     // Методы для drag-and-drop вкладок
@@ -630,6 +636,7 @@ public partial class MainWindow : Window
             {
                 _draggedTab = tab;
                 _isDraggingTab = false;
+                _tabDragStart = e.GetPosition((IInputElement)sender);
             }
         }
     }
@@ -638,15 +645,16 @@ public partial class MainWindow : Window
     {
         if (e.LeftButton == MouseButtonState.Pressed && _draggedTab is not null && !_isDraggingTab)
         {
-            var mousePos = e.GetPosition(this);
-            var distance = Math.Abs(mousePos.X - e.GetPosition(sender as IInputElement).X) + 
-                          Math.Abs(mousePos.Y - e.GetPosition(sender as IInputElement).Y);
+            var mousePos = e.GetPosition((IInputElement)sender);
+            var distance = Math.Abs(mousePos.X - _tabDragStart.X) + Math.Abs(mousePos.Y - _tabDragStart.Y);
 
-            if (distance > 10) // Начинаем перетаскивание при движении на 10 пикселей
+            if (distance > SystemParameters.MinimumHorizontalDragDistance + SystemParameters.MinimumVerticalDragDistance)
             {
                 _isDraggingTab = true;
-                var dragSource = (sender as TabControl) ?? (DependencyObject)this;
-                DragDrop.DoDragDrop(dragSource, _draggedTab, DragDropEffects.Move);
+                var payload = new TabDragPayload(_draggedTab, this);
+                var effect = DragDrop.DoDragDrop((DependencyObject)sender, payload, DragDropEffects.Move);
+                if (effect == DragDropEffects.None)
+                    _ = WindowManager.Instance.MoveTabToNewWindow(_draggedTab, this);
                 _isDraggingTab = false;
                 _draggedTab = null;
             }
@@ -661,18 +669,14 @@ public partial class MainWindow : Window
 
     private async void TabControl_Drop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(typeof(PdfTabViewModel)) is PdfTabViewModel tab)
+        if (e.Data.GetData(typeof(TabDragPayload)) is TabDragPayload payload)
         {
-            // Проверяем, куда перетащили
             var targetWindow = Window.GetWindow(sender as DependencyObject);
             if (targetWindow is MainWindow mainWindow)
             {
-                // Если перетащили на то же окно, ничего не делаем
-                if (ReferenceEquals(mainWindow, this))
-                    return;
-
-                // Перемещаем вкладку в другое окно
-                await WindowManager.Instance.MoveTabToWindow(tab, this, mainWindow);
+                if (!ReferenceEquals(payload.SourceWindow, mainWindow))
+                    await WindowManager.Instance.MoveTabToWindow(payload.Tab, payload.SourceWindow, mainWindow);
+                e.Effects = DragDropEffects.Move;
             }
             e.Handled = true;
         }
@@ -680,7 +684,7 @@ public partial class MainWindow : Window
 
     private void TabControl_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(typeof(PdfTabViewModel)) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Effects = e.Data.GetDataPresent(typeof(TabDragPayload)) ? DragDropEffects.Move : DragDropEffects.None;
         e.Handled = true;
     }
 
@@ -696,15 +700,6 @@ public partial class MainWindow : Window
         return null;
     }
 
-    // Метод для создания нового окна с вкладкой (вызывается при перетаскивании за пределы окна)
-    private async void CreateNewWindowWithTab(PdfTabViewModel tab)
-    {
-        if (tab is null)
-            return;
-
-        await WindowManager.Instance.MoveTabToNewWindow(tab, this);
-    }
-
     private async void MoveTabToNewWindow_Click(object sender, RoutedEventArgs e)
     {
         if (sender is MenuItem { DataContext: PdfTabViewModel tab })
@@ -712,5 +707,6 @@ public partial class MainWindow : Window
             await WindowManager.Instance.MoveTabToNewWindow(tab, this);
         }
     }
-}
 
+    private sealed record TabDragPayload(PdfTabViewModel Tab, MainWindow SourceWindow);
+}
