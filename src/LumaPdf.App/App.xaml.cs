@@ -49,6 +49,7 @@ public partial class App : Application
 
         if (!string.IsNullOrWhiteSpace(filePath))
             await mainWindow.OpenFileAsync(filePath);
+        else await mainWindow.ResumeAsync();
     }
 
     protected override void OnExit(ExitEventArgs e)

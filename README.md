@@ -1,6 +1,11 @@
 # Luma PDF
  
-**1.2.2 — тестовая сборка.** См. [изменения и ограничения](SECURITY.md) и [конфиденциальность](PRIVACY.md).
+**1.3.0 Reader Experience — тестовая сборка.** См. [инструкцию и проверку](READER-RU.txt).
+
+
+1.2.3: колесо — плавная прокрутка, Ctrl + колесо — масштаб, Shift + колесо — горизонтально. На границе PDF после паузы 350 мс следующий шаг открывает соседнюю вкладку, если включено «Листать между PDF». Для анимации включите эффекты анимации Windows.
+ 
+**1.2.3 — тестовая сборка.** См. [изменения и ограничения](SECURITY.md) и [конфиденциальность](PRIVACY.md).
 
 Windows x64, .NET SDK 10, PowerShell из корня проекта:
 ```powershell
@@ -54,7 +59,7 @@ Review the generated publish folder for native PDFium files and retain all requi
 
 ## Windows installer and PDF default app
 
-The self-contained publish output can be packaged with Inno Setup using `installer/LumaPdf.iss`. The generated installer is `artifacts/installer/LumaPdf-Setup-1.2.2-win-x64.exe`. It installs Luma PDF, adds Start menu shortcuts, and registers the app as a handler candidate for `.pdf`. It does not change the Windows default app without the user's confirmation.
+The self-contained publish output can be packaged with Inno Setup using `installer/LumaPdf.iss`. The generated installer is `artifacts/installer/LumaPdf-Setup-1.3.0-win-x64.exe`. It installs Luma PDF, adds Start menu shortcuts, and registers the app as a handler candidate for `.pdf`. It does not change the Windows default app without the user's confirmation.
 
 After installation, choose Luma PDF in **Settings → Apps → Default apps**: search for `.pdf` (or select the current PDF app and change its `.pdf` association), then choose **Luma PDF**. Windows may show a confirmation step. Opening a PDF from Explorer passes its path to Luma PDF.
 

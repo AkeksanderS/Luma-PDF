@@ -45,7 +45,7 @@
                 </Setter>
             </Style>
     </Window.Resources>
-    <Grid>
+    <Grid x:Name="Shell">
         <Grid.RowDefinitions>
             <RowDefinition Height="48" />
             <RowDefinition Height="36" />
@@ -58,6 +58,24 @@
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Width="28" Height="28" Source="{StaticResource AppLogo}" Margin="0,0,8,0" />
                     <TextBlock Text="Luma PDF" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                    <Button Content="☰  Меню" Margin="18,0,3,0" Click="MenuOpen">
+                        <Button.ContextMenu><ContextMenu>
+                            <MenuItem Header="Файл">
+                                <MenuItem Header="Открыть PDF…" InputGestureText="Ctrl+O" Click="OpenButton_Click" />
+                                <MenuItem Header="Закрыть окно" Click="ExitWindow" />
+                            </MenuItem>
+                            <MenuItem Header="Вид">
+                                <MenuItem x:Name="Night" Header="Ночная страница" IsCheckable="True" Click="ToggleNight" />
+                                <MenuItem x:Name="Pair" Header="Разворот · две страницы" IsCheckable="True" Click="TogglePair" />
+                                <MenuItem Header="Во весь экран" InputGestureText="F11" Click="Full" />
+                            </MenuItem>
+                            <MenuItem x:Name="Hand" Header="Рука · перетаскивать левой кнопкой" IsCheckable="True" Click="HandMode" />
+                            <MenuItem Header="Добавить / убрать закладку" InputGestureText="Ctrl+D" Click="Mark" />
+                            <Separator/><MenuItem Header="Настройки чтения…" Click="Options" />
+                        </ContextMenu></Button.ContextMenu>
+                    </Button>
+                    <Button Content="☆" ToolTip="Добавить или убрать закладку (Ctrl+D). Путь сохраняется локально." Click="Mark"/>
+                    <Button Content="⛶" ToolTip="На весь экран (F11), выход — Esc" Click="Full"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="＋ Открыть PDF" Click="OpenButton_Click" Background="{DynamicResource AccentBrush}" ToolTip="Открыть PDF-файл (Ctrl+O)" />
@@ -91,16 +109,16 @@
                     <Button Content="Страница целиком" Click="FitPage_Click" ToolTip="Показать страницу целиком" />
                 </StackPanel>
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="‹" Command="{Binding PreviousPageCommand}" ToolTip="Предыдущая страница (PageUp)" />
+                    <Button Content="‹" Click="PreviousReaderPage" ToolTip="Предыдущая страница (PageUp)" />
                     <TextBox x:Name="PageNumberBox" Text="{Binding SelectedTab.PageInput, UpdateSourceTrigger=PropertyChanged}" Width="54" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" KeyDown="PageNumberBox_KeyDown" ToolTip="Номер страницы" />
                     <TextBlock Text="{Binding SelectedTab.PageCounter}" MinWidth="74" VerticalAlignment="Center" Margin="7,0" />
-                    <Button Content="›" Command="{Binding NextPageCommand}" ToolTip="Следующая страница (PageDown)" />
+                    <Button Content="›" Click="NextReaderPage" ToolTip="Следующая страница (PageDown)" />
                 </StackPanel>
             </Grid>
         </Border>
         <Grid Grid.Row="3" Background="{DynamicResource DocumentCanvasBrush}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220" />
+                <ColumnDefinition x:Name="Sidebar" Width="240" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource SurfaceBrush}" BorderThickness="0,0,1,0">
@@ -229,10 +247,23 @@
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
+                    <TabItem Header="Книга" x:Name="BookPanel">
+                        <Grid Margin="8"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="2*"/></Grid.RowDefinitions>
+                        <Button Content="☆  Мои закладки  + / −" Click="Mark"/>
+                        <ListBox x:Name="MarkList" Grid.Row="1" DisplayMemberPath="Label" SelectionChanged="Jump" Background="Transparent" Foreground="{DynamicResource TextBrush}" BorderThickness="0"/>
+                        <Button Grid.Row="2" Content="Загрузить оглавление" Click="Outline"/>
+                        <TextBlock Grid.Row="3" x:Name="OutlineStatus" Margin="4"/>
+                        <ListBox Grid.Row="4" x:Name="OutlineList" DisplayMemberPath="Label" SelectionChanged="Jump" Background="Transparent" Foreground="{DynamicResource TextBrush}" BorderThickness="0"/></Grid>
+                    </TabItem>
                 </TabControl>
             </Border>
             <Grid Grid.Column="1">
                 <ListBox x:Name="DocumentPagesList"
+                         VirtualizingPanel.ScrollUnit="Pixel"
+                         VirtualizingPanel.CacheLength="0.5,0.75"
+                         VirtualizingPanel.CacheLengthUnit="Page"
+                         PreviewMouseWheel="ReaderWheel"
+                         ScrollViewer.ScrollChanged="ReaderScrolled"
                          ItemsSource="{Binding SelectedTab.Pages}"
                          Background="Transparent"
                          BorderThickness="0"
@@ -273,7 +304,7 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="White" MinHeight="680" Loaded="DocumentPage_Loaded">
+                            <Border Background="White" MinHeight="680" Loaded="DocumentPage_Loaded" DataContextChanged="PageReused">
                                 <Grid>
                                     <Image x:Name="PageImage"
                                            Source="{Binding PageImage}"
@@ -316,15 +347,20 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+                <Grid x:Name="Spread" Visibility="Collapsed" Background="{DynamicResource DocumentCanvasBrush}" MouseWheel="PairWheel">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <Image x:Name="First" Source="{Binding PageImage}" Margin="8"/>
+                    <Image x:Name="Second" Grid.Column="1" Source="{Binding PageImage}" Margin="8"/>
+                </Grid>
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="500" Visibility="{Binding HasDocument, Converter={StaticResource InverseBooleanConverter}}">
                     <TextBlock Text="Ваши документы — в одном месте" FontSize="25" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,12" />
                     <TextBlock Text="Откройте PDF-файл или перетащите его сюда. Документы обрабатываются локально." Foreground="{DynamicResource MutedBrush}" FontSize="14" TextAlignment="Center" TextWrapping="Wrap" Margin="10,0,10,20" />
                     <Button Content="Выбрать файл" Click="OpenButton_Click" HorizontalAlignment="Center" Padding="20,10" Background="{DynamicResource AccentBrush}" />
                 </StackPanel>
-                <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16" Background="{DynamicResource PanelBrush}" CornerRadius="10" Padding="12,7" Visibility="{Binding HasDocument, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Border x:Name="NoteBadge" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16" Background="{DynamicResource PanelBrush}" CornerRadius="10" Padding="12,7" Visibility="{Binding HasDocument, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <TextBlock x:Name="NotePlacementText" Text="Щёлкните правой кнопкой по странице, чтобы выбрать место заметки" Foreground="{DynamicResource MutedBrush}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
                 </Border>
-                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16" Background="{DynamicResource PanelBrush}" CornerRadius="10" Padding="12,7">
+                <Border x:Name="FileBadge" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16" Background="{DynamicResource PanelBrush}" CornerRadius="10" Padding="12,7">
                     <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource MutedBrush}" MaxWidth="400" TextTrimming="CharacterEllipsis" />
                 </Border>
             </Grid>
@@ -332,6 +368,7 @@
         <Border Grid.Row="4" Background="{DynamicResource PanelBrush}" Padding="16,0">
             <DockPanel VerticalAlignment="Center">
                 <TextBlock Text="Luma PDF" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                <CheckBox x:Name="CrossFiles" IsChecked="True" VerticalAlignment="Center" Margin="18,0" FontSize="12" Foreground="{DynamicResource TextBrush}" Content="Листать между PDF" ToolTip="На границе файла сделайте паузу и снова прокрутите колесо, чтобы перейти в соседнюю вкладку." />
                 <TextBlock DockPanel.Dock="Right" Text="Просмотр PDF · файлы не отправляются в сеть" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
             </DockPanel>
         </Border>

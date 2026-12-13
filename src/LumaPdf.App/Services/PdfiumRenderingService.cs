@@ -67,7 +67,21 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
                 bitmap.StreamSource = imageStream;
                 bitmap.EndInit();
                 bitmap.Freeze();
-                return bitmap;
+                if (!Views.MainWindow.DarkPaper) return (BitmapSource)bitmap;
+                var source=new FormatConvertedBitmap(bitmap,System.Windows.Media.PixelFormats.Bgra32,null,0);
+                int stride=source.PixelWidth*4;
+                var data=new byte[checked(stride*source.PixelHeight)];
+                source.CopyPixels(data,stride,0);
+                for(int i=0;i<data.Length;i+=4)
+                {
+                    if((i&65535)==0)cancellationToken.ThrowIfCancellationRequested();
+                    int b=data[i],g=data[i+1],r=data[i+2];
+                    if(Math.Max(b,Math.Max(g,r))-Math.Min(b,Math.Min(g,r))>24)continue;
+                    int shade=229-(r+g+b)*69/255;
+                    data[i]=(byte)(shade+7);data[i+1]=(byte)(shade+2);data[i+2]=(byte)shade;
+                }
+                var night=BitmapSource.Create(source.PixelWidth,source.PixelHeight,source.DpiX,source.DpiY,source.Format,null,data,stride);
+                night.Freeze();return night;
             }, cancellationToken);
         }
         finally

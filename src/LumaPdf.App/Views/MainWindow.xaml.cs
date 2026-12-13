@@ -34,7 +34,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        SetupReader();
         RestoreWindowLayout();
+        Closed += (_, _) => { StopMotion(); TrackZoom(null); };
+        DocumentPagesList.PreviewMouseDown += (_, _) => StopMotion();
+        PreviewKeyDown += (_, _) => StopMotion();
         Closing += MainWindow_Closing;
         DataContext = _viewModel;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
@@ -171,7 +175,14 @@ public partial class MainWindow : Window
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.SelectedTab))
+        {
+            StopMotion();
+            TrackZoom(_viewModel.SelectedTab);
+            RefreshMarks(); OutlineList.ItemsSource=null; OutlineStatus.Text="";
+            ShowPair();
+            if(!Pair.IsChecked && _readingTab!=null) RestorePosition(_readingTab);
             ClearTextSelection();
+        }
     }
 
     private async void DocumentPage_Loaded(object sender, RoutedEventArgs e)
@@ -524,6 +535,9 @@ public partial class MainWindow : Window
     private async void FitPage_Click(object sender, RoutedEventArgs e) =>
         await _viewModel.FitPageAsync(Math.Max(100, DocumentPagesList.ActualWidth - 52), Math.Max(100, DocumentPagesList.ActualHeight - 52));
 
+    private void MenuOpen(object sender,RoutedEventArgs e){var b=(Button)sender;b.ContextMenu.PlacementTarget=b;b.ContextMenu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;b.ContextMenu.IsOpen=true;}
+    private void ExitWindow(object sender,RoutedEventArgs e)=>Close();
+    private void HandMode(object sender,RoutedEventArgs e){DocumentPagesList.Cursor=Hand.IsChecked?Cursors.Hand:null;DocumentPagesList.ForceCursor=Hand.IsChecked;}
     private void ThemeButton_Click(object sender, RoutedEventArgs e)
     {
         _isLightTheme = !_isLightTheme;
@@ -547,6 +561,8 @@ public partial class MainWindow : Window
 
     private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if(e.Key==Key.F11 || (_full && e.Key==Key.Escape)){if(!e.IsRepeat)Full(this,e);e.Handled=true;return;}
+        if(e.Key==Key.D && Keyboard.Modifiers==ModifierKeys.Control){if(!e.IsRepeat)Mark(this,e);e.Handled=true;return;}
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C && !e.Handled && e.OriginalSource is not TextBox)
         {
             await CopySelectedTextAsync();
@@ -612,9 +628,11 @@ public partial class MainWindow : Window
 
     private void ScrollToPage(PdfTabViewModel tab, int pageNumber)
     {
-        if (pageNumber < 1 || pageNumber > tab.Pages.Count)
+        StopMotion();
+        if (tab != _viewModel.SelectedTab || pageNumber < 1 || pageNumber > tab.Pages.Count)
             return;
 
+        if(Pair.IsChecked){ShowPair();return;}
         DocumentPagesList.ScrollIntoView(tab.Pages[pageNumber - 1]);
     }
 
