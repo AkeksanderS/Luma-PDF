@@ -13,7 +13,7 @@ public partial class MainWindow
         else Sidebar.Width=new GridLength(_panelWidth);
     }
     private void About(object sender,RoutedEventArgs e)=>MessageBox.Show(this,
-        $"Luma PDF 1.4.1 · {AppFolders.Mode}\nWindows x64 · .NET 10\n\nНастройки: {AppFolders.Root}\n\nCtrl+P — печать\nF4 — боковая панель\nCtrl+Shift+T — вернуть вкладку\nF11 — чтение во весь экран", "О программе");
+        $"Luma PDF 1.4.2 · {AppFolders.Mode}\nWindows x64 · .NET 10\n\nНастройки: {AppFolders.Root}\n\nCtrl+P — печать\nF4 — боковая панель\nCtrl+Shift+T — вернуть вкладку\nF11 — чтение во весь экран", "О программе");
     private void FileInfoAction(object sender,RoutedEventArgs e)
     {
         if(_viewModel.SelectedTab is not {} t)return;

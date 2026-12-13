@@ -3,11 +3,19 @@
 [![Windows CI](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/AkeksanderS/Luma-PDF/releases)
 
-**1.4.1 · Performance & Stability · Windows x64**
+**1.4.2 · Установка и обновления · Windows x64**
 
 [Скачать из опубликованных релизов](https://github.com/AkeksanderS/Luma-PDF/releases) · [Сборки Windows](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml) · [Участие в разработке](CONTRIBUTING.md)
 
 Программа для чтения, печати и организации PDF на Windows. Открывайте несколько документов во вкладках, находите текст, ставьте закладки и сохраняйте изменения в отдельную копию. Для чтения не нужны аккаунт и подключение к интернету.
+
+[English](README.en.md) · [Подпись и WinGet](DISTRIBUTION.md)
+
+## Установка и обновления
+
+Для новой установки выберите «Только для меня» без повышения прав или установку для всех с правами администратора. При обновлении сохраните прежний режим. Приложение можно выбрать через «Открыть с помощью»; просмотрщик по умолчанию Windows не заменяется автоматически.
+
+«Меню → Проверить обновления на GitHub…» обращается к GitHub только по запросу. Браузер откроется с вашего согласия. Загрузка и установка — вручную. Черновики не видны.
 
 ## Запуск
 

@@ -78,6 +78,7 @@
                             <MenuItem x:Name="Hand" Header="Рука · перетаскивать левой кнопкой" IsCheckable="True" Click="HandMode" />
                             <MenuItem Header="Добавить / убрать закладку" InputGestureText="Ctrl+D" Click="Mark" />
                             <Separator/><MenuItem Header="Настройки чтения…" Click="Options" />
+                            <MenuItem Header="Проверить обновления на GitHub…" Click="CheckUpdates"/>
                             <MenuItem Header="О программе" Click="About"/>
                         </ContextMenu></Button.ContextMenu>
                     </Button>
