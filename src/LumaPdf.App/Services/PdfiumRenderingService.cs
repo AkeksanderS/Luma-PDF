@@ -26,19 +26,22 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
         return new PdfDocumentInfo(validatedPath, count);
     }
 
-    public async Task<BitmapSource> RenderPageAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken)
+    public Task<BitmapSource> RenderPageAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken) =>
+        RenderMeasuredAsync(document,zeroBasedPage,zoom,cancellationToken,null);
+
+    public async Task<BitmapSource> RenderMeasuredAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken, IProgress<int>? height)
     {
         var dpi = Math.Clamp((int)Math.Round(110 * zoom), 45, 420);
-        return await RenderAsync(document, zeroBasedPage, new RenderOptions(Dpi: dpi), $"{zoom:P0} zoom", PdfRenderPriority.CurrentPage, cancellationToken);
+        return await RenderAsync(document, zeroBasedPage, new RenderOptions(Dpi: dpi), $"{zoom:P0} zoom", PdfRenderPriority.CurrentPage, cancellationToken,height);
     }
 
     public Task<BitmapSource> RenderThumbnailAsync(PdfDocumentInfo document, int zeroBasedPage, CancellationToken cancellationToken) =>
         RenderAsync(document, zeroBasedPage, new RenderOptions(Dpi: 72, Width: 140, Height: 180, WithAspectRatio: true), "thumbnail", PdfRenderPriority.Thumbnail, cancellationToken);
 
-    private Task<BitmapSource> RenderAsync(PdfDocumentInfo document, int zeroBasedPage, RenderOptions options, string renderKind, PdfRenderPriority priority, CancellationToken cancellationToken) =>
-        _renderQueue.EnqueueAsync(priority, token => RenderCoreAsync(document, zeroBasedPage, options, renderKind, token), cancellationToken);
+    private Task<BitmapSource> RenderAsync(PdfDocumentInfo document, int zeroBasedPage, RenderOptions options, string renderKind, PdfRenderPriority priority, CancellationToken cancellationToken,IProgress<int>? height=null) =>
+        _renderQueue.EnqueueAsync(priority, token => RenderCoreAsync(document, zeroBasedPage, options, renderKind, token,height), cancellationToken);
 
-    private static async Task<BitmapSource> RenderCoreAsync(PdfDocumentInfo document, int zeroBasedPage, RenderOptions options, string renderKind, CancellationToken cancellationToken)
+    private static async Task<BitmapSource> RenderCoreAsync(PdfDocumentInfo document, int zeroBasedPage, RenderOptions options, string renderKind, CancellationToken cancellationToken,IProgress<int>? height)
     {
         var timer = Stopwatch.StartNew();
         try
@@ -52,6 +55,7 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
                 {
                     var size = Conversion.GetPageSize(pdfStream, zeroBasedPage, leaveOpen: true);
                     var target = RenderBudget.Measure(size.Width, size.Height, options.Dpi);
+                    height?.Report(target.Height);
                     options = options with { Width = target.Width, Height = target.Height, WithAspectRatio = false };
                     pdfStream.Position = 0;
                     cancellationToken.ThrowIfCancellationRequested();

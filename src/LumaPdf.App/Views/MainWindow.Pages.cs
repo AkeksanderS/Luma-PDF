@@ -51,9 +51,5 @@ public partial class MainWindow
         var delta=rendered.TranslatePoint(new Point(rendered.ActualWidth*x,rendered.ActualHeight*y),view)-pt;
         view.ScrollToVerticalOffset(view.VerticalOffset+delta.Y);view.ScrollToHorizontalOffset(view.HorizontalOffset+delta.X);
     }
-    private static void Trim(PdfTabViewModel tab)
-    {
-        foreach(var p in tab.Pages)
-            if(Math.Abs(p.PageNumber-tab.CurrentPage)>5 && (p.IsLoaded||p.IsBusy)) p.Invalidate();
-    }
+    private static void Trim(PdfTabViewModel tab) => tab.TrimImages();
 }

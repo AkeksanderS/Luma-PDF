@@ -35,6 +35,8 @@ public sealed class MainViewModelTests
 
         Assert.Single(viewModel.Documents);
         Assert.NotNull(viewModel.SelectedTab);
+        Assert.NotNull(viewModel.SelectedTab.Pages[0].PageImage);
+        Assert.True(textLayerService.Started);
         Assert.False(openTask.IsCompleted);
 
         textLayerService.Complete();
@@ -124,7 +126,10 @@ public sealed class MainViewModelTests
         public Task<BitmapSource> RenderPageAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken)
         {
             RenderedPages.Add(zeroBasedPage);
-            return Task.FromResult<BitmapSource>(null!);
+            var bitmap = BitmapSource.Create(1, 1, 96, 96, System.Windows.Media.PixelFormats.Bgra32,
+                null, new byte[4], 4);
+            bitmap.Freeze();
+            return Task.FromResult(bitmap);
         }
 
         public Task<BitmapSource> RenderThumbnailAsync(PdfDocumentInfo document, int zeroBasedPage, CancellationToken cancellationToken) =>
@@ -141,8 +146,13 @@ public sealed class MainViewModelTests
     {
         private readonly TaskCompletionSource<IReadOnlyList<PdfTextLine>> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<IReadOnlyList<PdfTextLine>> GetPageLinesAsync(string filePath, int pageNumber, CancellationToken cancellationToken) =>
-            _completion.Task;
+        public bool Started { get; private set; }
+
+        public Task<IReadOnlyList<PdfTextLine>> GetPageLinesAsync(string filePath, int pageNumber, CancellationToken cancellationToken)
+        {
+            Started = true;
+            return _completion.Task;
+        }
 
         public void Complete() => _completion.SetResult(Array.Empty<PdfTextLine>());
     }

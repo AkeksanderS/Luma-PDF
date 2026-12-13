@@ -35,6 +35,7 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
 
     public int PageNumber { get; }
     public ObservableCollection<PdfTextLine> TextLines { get; } = [];
+    [ObservableProperty] private double reservedHeight=680;
     public bool IsLoaded => PageImage is not null && _renderedZoom is not null;
     public bool HasLoadedText => _hasLoadedText;
 
@@ -94,11 +95,18 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
 
         try
         {
-            var rendered = await _pdfService.RenderPageAsync(_document, PageNumber - 1, zoom, token);
+            var progress=new Progress<int>(height=>
+            {
+                if(!token.IsCancellationRequested && ReferenceEquals(_loadCancellation,cancellation)) ReservedHeight=height;
+            });
+            var rendered = _pdfService is PdfiumRenderingService pdf
+                ? await pdf.RenderMeasuredAsync(_document,PageNumber-1,zoom,token,progress)
+                : await _pdfService.RenderPageAsync(_document,PageNumber-1,zoom,token);
             token.ThrowIfCancellationRequested();
             if (_disposed || !ReferenceEquals(_loadCancellation, cancellation))
                 return;
 
+            ReservedHeight=rendered.Height;
             PageImage = rendered;
             _renderedZoom = zoom;
             System.Diagnostics.Trace.TraceInformation(

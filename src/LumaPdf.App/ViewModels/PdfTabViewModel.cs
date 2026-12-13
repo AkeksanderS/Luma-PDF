@@ -119,8 +119,23 @@ public partial class PdfTabViewModel : ObservableObject, IDisposable
         return Pages[pageNumber - 1].EnsureLoadedAsync(Zoom);
     }
 
+    private readonly ImageBudget _budget = new(384L * 1024 * 1024);
+    public void TrimImages()
+    {
+        foreach(var index in _budget.Trim(CurrentPage)) Pages[index-1].Invalidate();
+    }
+
     private void Page_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if(sender is PdfPageViewModel page && e.PropertyName==nameof(PdfPageViewModel.PageImage))
+        {
+            if(page.PageImage is {} image)
+            {
+                _budget.Store(page.PageNumber,4L*image.PixelWidth*image.PixelHeight);
+                foreach(var index in _budget.Trim(CurrentPage,page.PageNumber)) Pages[index-1].Invalidate();
+            }
+            else _budget.Forget(page.PageNumber);
+        }
         if (!ReferenceEquals(sender, CurrentPageView))
             return;
 

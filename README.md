@@ -1,6 +1,11 @@
 # Luma PDF
 
-**1.4.0 · Print & Workspace · Windows x64**
+[![Windows CI](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/AkeksanderS/Luma-PDF/releases)
+
+**1.4.1 · Performance & Stability · Windows x64**
+
+[Скачать из опубликованных релизов](https://github.com/AkeksanderS/Luma-PDF/releases) · [Сборки Windows](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml) · [Участие в разработке](CONTRIBUTING.md)
 
 Программа для чтения, печати и организации PDF на Windows. Открывайте несколько документов во вкладках, находите текст, ставьте закладки и сохраняйте изменения в отдельную копию. Для чтения не нужны аккаунт и подключение к интернету.
 
@@ -29,7 +34,7 @@
 
 ## Печать
 
-Выберите весь документ, текущую страницу или диапазон (`1-3,5,8`). Номера сортируются, повторы удаляются. Доступны A3, A4 и A5, 1, 2 или 4 страницы на сторону, буклет и оттенки серого. Печать растровая, 180 dpi. Ночной фильтр на бумагу не переносится. Перед отправкой проверьте бумагу и дуплекс в системном диалоге: возможности зависят от принтера. Предпросмотр приблизительный.
+Выберите весь документ, текущую страницу или диапазон (`1-3,5,8`). Номера сортируются, повторы удаляются. Доступны A3, A4 и A5, 1, 2 или 4 страницы на сторону, буклет и оттенки серого. Печать растровая, 150 / 180 / 300 dpi. Ночной фильтр на бумагу не переносится. Перед отправкой проверьте бумагу и дуплекс в системном диалоге: возможности зависят от принтера. Предпросмотр приблизительный.
 
 ## Разработка
 
@@ -47,4 +52,4 @@ dotnet publish src/LumaPdf.App -c Release -r win-x64 --self-contained true -p:Re
 
 Для Portable создайте пустой `portable.flag` в копии папки `publish`. Для установщика откройте `installer/LumaPdf.iss` в Inno Setup 6 и нажмите Compile. Конфигурация GitHub Actions предусматривает сборку установщика на Windows с установленным Inno Setup 6.
 
-[Руководство](READER-RU.txt) · [Изменения и статус проверки](RELEASE_NOTES.md) · [Безопасность](SECURITY.md) · [Данные](PRIVACY.md)
+[Руководство](READER-RU.txt) · [Изменения](RELEASE_NOTES.md) · [Безопасность](SECURITY.md) · [Данные](PRIVACY.md)

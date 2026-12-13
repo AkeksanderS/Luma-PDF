@@ -20,11 +20,19 @@ internal sealed class PrintPages(Stream input,int[] pages,int slots,bool gray,in
         using(var dc=visual.RenderOpen())
         {
             dc.DrawRectangle(Brushes.White,null,bounds);
+            foreach(var (image,rect) in Layers(index,default)) dc.DrawImage(image,rect);
+        }
+        return new DocumentPage(visual,PageSize,bounds,bounds);
+    }
+
+    public IEnumerable<(BitmapSource Image,Rect Bounds)> Layers(int index,CancellationToken token)
+    {
             int cols=slots==1?1:2;
             double w=(PageSize.Width-80)/cols,h=(PageSize.Height-80)/(slots/cols);
             if(w<12||h<12)throw new InvalidOperationException("Слишком маленькая область печати.");
             for(int slot=0;slot<slots;slot++)
             {
+                token.ThrowIfCancellationRequested();
                 int page=pages.ElementAtOrDefault(index*slots+slot);
                 if(page==0)continue;
                 input.Position=0;
@@ -39,9 +47,7 @@ internal sealed class PrintPages(Stream input,int[] pages,int slots,bool gray,in
                 BitmapSource image=BitmapFrame.Create(png,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
                 if(gray)image=new FormatConvertedBitmap(image,PixelFormats.Gray8,null,0);
                 image.Freeze();
-                dc.DrawImage(image,new Rect(40+slot%cols*w+(w-width)/2,40+slot/cols*h+(h-height)/2,width,height));
+                yield return (image,new Rect(40+slot%cols*w+(w-width)/2,40+slot/cols*h+(h-height)/2,width,height));
             }
-        }
-        return new DocumentPage(visual,PageSize,bounds,bounds);
     }
 }

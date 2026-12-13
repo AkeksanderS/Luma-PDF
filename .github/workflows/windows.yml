@@ -1,11 +1,16 @@
 name: Windows build and tests
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,14 +22,49 @@ jobs:
       - run: dotnet build LumaPdf.sln -c Release --no-restore
       - run: dotnet test LumaPdf.sln -c Release --no-build
       - run: dotnet publish src/LumaPdf.App -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true
-      - name: Build desktop setup
+      - name: Prepare Windows packages
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $v = ([xml](Get-Content src/LumaPdf.App/LumaPdf.App.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") { throw 'Tag/version mismatch' }
+          $dir = 'src/LumaPdf.App/bin/Release/net10.0-windows/win-x64/publish'
+          python tools/inventory.py $dir
+          if ($LASTEXITCODE) { throw 'Inventory failed' }
+          Copy-Item READER-RU.txt,SECURITY.md,PRIVACY.md,RELEASE_NOTES.md -Destination $dir
+          Get-ChildItem $dir -Filter *.pdb -Recurse | Remove-Item
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (!(Test-Path $iscc)) { throw 'Inno Setup 6 is required' }
           & $iscc installer\LumaPdf.iss
+          if ($LASTEXITCODE) { throw 'Setup failed' }
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item "artifacts/installer/LumaPdf-Setup-$v-win-x64.exe" dist
+          Copy-Item "$dir/SBOM.json","$dir/THIRD-PARTY-NOTICES.txt",RELEASE_NOTES.md -Destination dist
+          New-Item -ItemType File "$dir/portable.flag" | Out-Null
+          Compress-Archive -Path "$dir/*" -DestinationPath "dist/LumaPdf-Portable-$v-win-x64.zip"
+          Get-ChildItem dist -File | Sort-Object Name | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name } | Set-Content SHA256SUMS.txt -Encoding ascii
+          Move-Item SHA256SUMS.txt dist
       - uses: actions/upload-artifact@v4
         with:
-          name: LumaPDF-Desktop-win-x64
-          path: artifacts/installer/*.exe
+          name: LumaPDF-win-x64
+          path: dist/*
           if-no-files-found: error
+  draft:
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: LumaPDF-win-x64
+          path: dist
+      - name: Create draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sed -i 's/\r$//' SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Luma PDF $GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md
