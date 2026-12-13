@@ -3,10 +3,6 @@
 [Oo]bj/
 publish/
 artifacts/*
-!artifacts/installer/
-artifacts/installer/*
-!artifacts/installer/LumaPdf-Setup-1.2.0-win-x64.exe
-!artifacts/installer/LumaPdf-Setup-1.2.1-win-x64.exe
 
 # Visual Studio and VS Code user state
 .vs/

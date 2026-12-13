@@ -86,7 +86,7 @@ public partial class MainViewModel : ObservableObject
         {
             var metadataTimer = Stopwatch.StartNew();
             var document = await _pdfService.OpenAsync(fullPath, CancellationToken.None);
-            System.Diagnostics.Trace.TraceInformation("PDF metadata opened in {0:F0} ms ({1} pages): {2}", metadataTimer.Elapsed.TotalMilliseconds, document.PageCount, fullPath);
+            System.Diagnostics.Trace.TraceInformation("PDF metadata opened in {0:F0} ms ({1} pages)", metadataTimer.Elapsed.TotalMilliseconds, document.PageCount);
             tab = new PdfTabViewModel(document, _pdfService, _textLayerService);
             var initializeTask = tab.InitializeAsync();
             Documents.Add(tab);
@@ -102,12 +102,12 @@ public partial class MainViewModel : ObservableObject
                 if (ReferenceEquals(SelectedTab, tab))
                     SelectedTab = Documents.LastOrDefault();
             }
-            System.Diagnostics.Trace.TraceError("PDF open failed ({0}): {1}", ex.GetType().Name, ex.Message);
+            System.Diagnostics.Trace.TraceError("PDF open failed ({0})", ex.GetType().Name);
             throw;
         }
         finally
         {
-            System.Diagnostics.Trace.TraceInformation("PDF open request completed in {0:F0} ms: {1}", openTimer.Elapsed.TotalMilliseconds, fullPath);
+            System.Diagnostics.Trace.TraceInformation("PDF open request completed in {0:F0} ms", openTimer.Elapsed.TotalMilliseconds);
         }
     }
 
@@ -200,7 +200,7 @@ public partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError("PDF text search failed ({0}): {1}", ex.GetType().Name, ex.Message);
+            System.Diagnostics.Trace.TraceError("PDF text search failed ({0})", ex.GetType().Name);
             if (ReferenceEquals(SelectedTab, tab))
                 SearchStatus = "Не удалось выполнить поиск в этом PDF.";
         }

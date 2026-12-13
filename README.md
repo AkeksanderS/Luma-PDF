@@ -1,4 +1,16 @@
 # Luma PDF
+ 
+**1.2.2 — тестовая сборка.** См. [изменения и ограничения](SECURITY.md) и [конфиденциальность](PRIVACY.md).
+
+Windows x64, .NET SDK 10, PowerShell из корня проекта:
+```powershell
+dotnet restore LumaPdf.sln --locked-mode
+dotnet build LumaPdf.sln -c Release --no-restore
+dotnet test LumaPdf.sln -c Release --no-build
+dotnet publish src/LumaPdf.App -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true
+```
+Запуск: `src/LumaPdf.App/bin/Release/net10.0-windows/win-x64/publish/LumaPdf.exe`.
+
 
 Luma PDF is a Windows desktop PDF viewer built with WPF and C#.
 
@@ -42,7 +54,7 @@ Review the generated publish folder for native PDFium files and retain all requi
 
 ## Windows installer and PDF default app
 
-The self-contained publish output can be packaged with Inno Setup using `installer/LumaPdf.iss`. The generated installer is `artifacts/installer/LumaPdf-Setup-1.2.1-win-x64.exe`. It installs Luma PDF, adds Start menu shortcuts, and registers the app as a handler candidate for `.pdf`. It does not change the Windows default app without the user's confirmation.
+The self-contained publish output can be packaged with Inno Setup using `installer/LumaPdf.iss`. The generated installer is `artifacts/installer/LumaPdf-Setup-1.2.2-win-x64.exe`. It installs Luma PDF, adds Start menu shortcuts, and registers the app as a handler candidate for `.pdf`. It does not change the Windows default app without the user's confirmation.
 
 After installation, choose Luma PDF in **Settings → Apps → Default apps**: search for `.pdf` (or select the current PDF app and change its `.pdf` association), then choose **Luma PDF**. Windows may show a confirmation step. Opening a PDF from Explorer passes its path to Luma PDF.
 

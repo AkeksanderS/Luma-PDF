@@ -28,7 +28,7 @@ public sealed class WindowLayoutStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            System.Diagnostics.Trace.TraceWarning("Could not load window layout: {0}", ex.Message);
+            System.Diagnostics.Trace.TraceWarning("Could not load window layout: {0}", ex.GetType().Name);
             return null;
         }
     }
@@ -48,7 +48,7 @@ public sealed class WindowLayoutStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            System.Diagnostics.Trace.TraceWarning("Could not save window layout: {0}", ex.Message);
+            System.Diagnostics.Trace.TraceWarning("Could not save window layout: {0}", ex.GetType().Name);
         }
     }
 }

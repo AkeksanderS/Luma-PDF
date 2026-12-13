@@ -163,7 +163,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError("PDF annotation save failed ({0}): {1}", ex.GetType().Name, ex.Message);
+            System.Diagnostics.Trace.TraceError("PDF annotation save failed ({0})", ex.GetType().Name);
             MessageBox.Show(this, "Не удалось сохранить PDF с заметкой. Исходный файл не изменён.", "Ошибка сохранения", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -388,7 +388,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError("Failed to copy text: {0}", ex.Message);
+            System.Diagnostics.Trace.TraceError("Failed to copy text: {0}", ex.GetType().Name);
         }
     }
 
@@ -416,7 +416,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError("PDF page rotation failed ({0}): {1}", ex.GetType().Name, ex.Message);
+            System.Diagnostics.Trace.TraceError("PDF page rotation failed ({0})", ex.GetType().Name);
             MessageBox.Show(this, "Не удалось повернуть страницу. Исходный файл не изменён.", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -452,7 +452,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError("PDF page organization failed ({0}): {1}", ex.GetType().Name, ex.Message);
+            System.Diagnostics.Trace.TraceError("PDF page organization failed ({0})", ex.GetType().Name);
             MessageBox.Show(this, $"Не удалось выполнить операцию. Исходный файл не изменён.\n\n{ex.Message}", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -480,7 +480,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError("PDF merge failed ({0}): {1}", ex.GetType().Name, ex.Message);
+            System.Diagnostics.Trace.TraceError("PDF merge failed ({0})", ex.GetType().Name);
             MessageBox.Show(this, $"Не удалось объединить PDF. Исходные файлы не изменены.\n\n{ex.Message}", "Ошибка объединения", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

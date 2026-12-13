@@ -7,7 +7,7 @@ namespace LumaPdf.Services;
 
 public static class SingleInstanceService
 {
-    private const string PipeName = "LumaPdf.OpenDocument.v1";
+    private static readonly string PipeName = $"LumaPdf.OpenDocument.v2.{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
 
     public static async Task<bool> SendOpenRequestAsync(string? filePath, CancellationToken cancellationToken)
     {
@@ -15,18 +15,18 @@ public static class SingleInstanceService
         {
             try
             {
-                using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.Asynchronous);
+                using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await client.ConnectAsync(250, cancellationToken);
-                await using var writer = new StreamWriter(client, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: false);
-                await writer.WriteAsync(filePath ?? string.Empty);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                deadline.CancelAfter(TimeSpan.FromSeconds(5));
+                byte[] bytes = Encoding.UTF8.GetBytes(filePath ?? string.Empty);
+                await client.WriteAsync(bytes, deadline.Token);
                 return true;
             }
-            catch (TimeoutException) when (attempt < 9)
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
+            catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
             {
-                await Task.Delay(100, cancellationToken);
-            }
-            catch (IOException) when (attempt < 9)
-            {
+                if (attempt == 9) return false;
                 await Task.Delay(100, cancellationToken);
             }
         }
@@ -45,11 +45,12 @@ public static class SingleInstanceService
                     PipeDirection.In,
                     1,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous);
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await server.WaitForConnectionAsync(cancellationToken);
 
-                using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
-                var filePath = await reader.ReadToEndAsync(cancellationToken);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                var filePath = await OpenRequest.ReadAsync(server, timeout.Token);
                 await Application.Current.Dispatcher.InvokeAsync(() => openFileAsync(filePath)).Task.Unwrap();
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -58,7 +59,8 @@ public static class SingleInstanceService
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Trace.TraceError("Single-instance pipe failed ({0}): {1}", ex.GetType().Name, ex.Message);
+                System.Diagnostics.Trace.TraceError("Single-instance pipe failed ({0})", ex.GetType().Name);
+                await Task.Delay(100);
             }
         }
     }

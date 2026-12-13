@@ -48,6 +48,14 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
                 cancellationToken.ThrowIfCancellationRequested();
                 var validatedPath = PdfInputPolicy.ValidateFile(document.FilePath);
                 using var pdfStream = File.OpenRead(validatedPath);
+                if (options.Width is null || options.Height is null)
+                {
+                    var size = Conversion.GetPageSize(pdfStream, zeroBasedPage, leaveOpen: true);
+                    var target = RenderBudget.Measure(size.Width, size.Height, options.Dpi);
+                    options = options with { Width = target.Width, Height = target.Height, WithAspectRatio = false };
+                    pdfStream.Position = 0;
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
                 using var imageStream = new MemoryStream();
                 Conversion.SavePng(imageStream, pdfStream, zeroBasedPage, password: null, options: options);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -64,7 +72,7 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
         }
         finally
         {
-            System.Diagnostics.Trace.TraceInformation("PDFium rendered page {0} ({1}) in {2:F0} ms ({3})", zeroBasedPage + 1, renderKind, timer.Elapsed.TotalMilliseconds, document.FilePath);
+            System.Diagnostics.Trace.TraceInformation("PDFium rendered page {0} ({1}) in {2:F0} ms", zeroBasedPage + 1, renderKind, timer.Elapsed.TotalMilliseconds);
         }
     }
 }

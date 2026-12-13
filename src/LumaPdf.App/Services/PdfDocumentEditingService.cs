@@ -39,6 +39,7 @@ public sealed class PdfDocumentEditingService
             {
                 using var input = PdfReader.Open(source, PdfDocumentOpenMode.Import);
                 PdfInputPolicy.ValidatePageCount(input.Pages.Count);
+                PdfInputPolicy.ValidatePageCount(checked(output.Pages.Count + input.Pages.Count));
                 foreach (var page in input.Pages)
                     output.AddPage(page);
             }

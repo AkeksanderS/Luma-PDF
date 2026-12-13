@@ -102,10 +102,9 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
             PageImage = rendered;
             _renderedZoom = zoom;
             System.Diagnostics.Trace.TraceInformation(
-                "Document page {0} rendered in {1:F0} ms ({2})",
+                "Document page {0} rendered in {1:F0} ms",
                 PageNumber,
-                renderTimer.Elapsed.TotalMilliseconds,
-                _document.FilePath);
+                renderTimer.Elapsed.TotalMilliseconds);
 
             await EnsureTextLoadedAsync();
             token.ThrowIfCancellationRequested();
@@ -121,10 +120,9 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
         {
             StatusText = "Ошибка загрузки страницы";
             System.Diagnostics.Trace.TraceError(
-                "PDF page {0} load failed ({1}): {2}",
+                "PDF page {0} load failed ({1})",
                 PageNumber,
-                ex.GetType().Name,
-                ex.Message);
+                ex.GetType().Name);
         }
         finally
         {
@@ -159,10 +157,9 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceError(
-                "PDF text layer for page {0} failed ({1}): {2}",
+                "PDF text layer for page {0} failed ({1})",
                 PageNumber,
-                ex.GetType().Name,
-                ex.Message);
+                ex.GetType().Name);
             _hasLoadedText = true;
         }
         finally

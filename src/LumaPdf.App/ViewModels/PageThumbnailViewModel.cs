@@ -76,7 +76,7 @@ public partial class PageThumbnailViewModel : ObservableObject, IDisposable
                 catch (Exception ex)
                 {
                     PreviewLoadFailed = true;
-                    System.Diagnostics.Trace.TraceError("PDF thumbnail render failed after retry ({0}): {1}", ex.GetType().Name, ex.Message);
+                    System.Diagnostics.Trace.TraceError("PDF thumbnail render failed after retry ({0})", ex.GetType().Name);
                 }
             }
         }
