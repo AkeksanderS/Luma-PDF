@@ -8,6 +8,7 @@ namespace LumaPdf.Services;
 
 public sealed class PdfiumRenderingService : IPdfRenderingService
 {
+    internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource,SheetMetrics> Sheets = new();
     private readonly PdfRenderQueue _renderQueue = new();
 
     public async Task<PdfDocumentInfo> OpenAsync(string filePath, CancellationToken cancellationToken)
@@ -31,7 +32,7 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
 
     public async Task<BitmapSource> RenderMeasuredAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken, IProgress<int>? height)
     {
-        var dpi = Math.Clamp((int)Math.Round(110 * zoom), 45, 420);
+        var dpi = Math.Clamp((int)Math.Round(110 * zoom), 28, 420);
         return await RenderAsync(document, zeroBasedPage, new RenderOptions(Dpi: dpi), $"{zoom:P0} zoom", PdfRenderPriority.CurrentPage, cancellationToken,height);
     }
 
@@ -51,9 +52,11 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
                 cancellationToken.ThrowIfCancellationRequested();
                 var validatedPath = PdfInputPolicy.ValidateFile(document.FilePath);
                 using var pdfStream = File.OpenRead(validatedPath);
+                SheetMetrics? sheet=null;
                 if (options.Width is null || options.Height is null)
                 {
                     var size = Conversion.GetPageSize(pdfStream, zeroBasedPage, leaveOpen: true);
+                    sheet=new(size.Width,size.Height);
                     var target = RenderBudget.Measure(size.Width, size.Height, options.Dpi);
                     height?.Report(target.Height);
                     options = options with { Width = target.Width, Height = target.Height, WithAspectRatio = false };
@@ -71,6 +74,7 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
                 bitmap.StreamSource = imageStream;
                 bitmap.EndInit();
                 bitmap.Freeze();
+                if(sheet!=null)Sheets.Add(bitmap,sheet);
                 if (!Views.MainWindow.DarkPaper) return (BitmapSource)bitmap;
                 var source=new FormatConvertedBitmap(bitmap,System.Windows.Media.PixelFormats.Bgra32,null,0);
                 int stride=source.PixelWidth*4;
@@ -85,7 +89,7 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
                     data[i]=(byte)(shade+7);data[i+1]=(byte)(shade+2);data[i+2]=(byte)shade;
                 }
                 var night=BitmapSource.Create(source.PixelWidth,source.PixelHeight,source.DpiX,source.DpiY,source.Format,null,data,stride);
-                night.Freeze();return night;
+                night.Freeze();if(sheet!=null)Sheets.Add(night,sheet);return night;
             }, cancellationToken);
         }
         finally

@@ -21,7 +21,7 @@ public partial class MainWindow
     }
     private void TogglePair(object sender,RoutedEventArgs e)
     {
-        StopMotion();ShowPair();
+        StopMotion();ShowPair();QueueScale();
         if(!Pair.IsChecked && _viewModel.SelectedTab is {} t) RestorePosition(t);
     }
     private void PairWheel(object sender,MouseWheelEventArgs e)

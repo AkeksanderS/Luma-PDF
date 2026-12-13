@@ -3,13 +3,21 @@
 [![Windows CI](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/AkeksanderS/Luma-PDF/releases)
 
-**1.4.2 · Установка и обновления · Windows x64**
+**1.5.0 · Modern Workspace · Windows x64**
+
+**Ctrl+,** — настройки: тема Windows, восемь цветов, размер миниатюр и сохранение панелей. F4 и F8 переключают панели.
 
 [Скачать из опубликованных релизов](https://github.com/AkeksanderS/Luma-PDF/releases) · [Сборки Windows](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml) · [Участие в разработке](CONTRIBUTING.md)
 
 Программа для чтения, печати и организации PDF на Windows. Открывайте несколько документов во вкладках, находите текст, ставьте закладки и сохраняйте изменения в отдельную копию. Для чтения не нужны аккаунт и подключение к интернету.
 
 [English](README.en.md) · [Подпись и WinGet](DISTRIBUTION.md)
+
+## Рабочее пространство
+
+Ctrl+T — главная, Esc — вернуться к PDF. В разделе «Оформление» выберите Fluent, Minimal или Professional. F4 — навигация, F8 — инструменты справа. Перетаскивайте вкладки, закрывайте средней кнопкой. В меню вкладки можно закрыть остальные или все справа.
+
+История по умолчанию выключена. Включается в разделе «Оформление». Для избранного используйте «Меню → В избранное / убрать».
 
 ## Установка и обновления
 
