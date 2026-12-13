@@ -5,6 +5,7 @@ namespace LumaPdf.Services;
 public record ReadingPlace(string Path, int Page, double Zoom, double Offset);
 public class ReaderState
 {
+    public WorkspaceState Workspace {get;set;} = new();
     public bool Resume {get;set;}
     public bool Night {get;set;}
     public bool Cross {get;set;} = true;
@@ -23,6 +24,7 @@ public class ReaderState
                 var state = JsonSerializer.Deserialize<ReaderState>(File.ReadAllText(file));
                 if(state is {Files:not null, Marks:not null} && state.Marks.Values.All(x=>x!=null))
                 {
+                    state.Workspace ??= new(); state.Workspace.Normalize();
                     state.Speed=Math.Clamp(state.Speed,.4,2);
                     return state;
                 }
@@ -35,6 +37,7 @@ public class ReaderState
     internal bool Save(string file)
     {
         if(!Resume) Files.Clear();
+        Workspace.Normalize();
         var temp=file+"."+Guid.NewGuid().ToString("N");
         try
         {

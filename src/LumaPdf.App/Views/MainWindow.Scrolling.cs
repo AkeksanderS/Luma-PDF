@@ -21,12 +21,15 @@ public partial class MainWindow
     private void TrackZoom(PdfTabViewModel? tab)
     {
         if (_readingTab != null) { _readingTab.PropertyChanged -= ReaderZoomChanged; Trim(_readingTab); }
-        _readingTab = tab;
+        _readingTab = tab;FileSizeInfo();
         if (tab != null) tab.PropertyChanged += ReaderZoomChanged;
+        _sliderTarget=null;RefreshSheet();QueueScale();
     }
 
     private void ReaderZoomChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if(e.PropertyName is nameof(PdfTabViewModel.PageImage) or nameof(PdfTabViewModel.CurrentPage))QueueScale();
+        if(e.PropertyName==nameof(PdfTabViewModel.Zoom))RefreshSheet();
         if (e.PropertyName != nameof(PdfTabViewModel.Zoom)) return;
         StopMotion();
         if(Pair.IsChecked){ Dispatcher.InvokeAsync(ShowPair); return; }

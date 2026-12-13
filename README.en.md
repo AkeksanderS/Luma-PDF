@@ -1,5 +1,7 @@
 # Luma PDF · Windows x64
 
+**1.5.0 · Modern Workspace.** Press Ctrl+, for settings, system theme, accent colors and panel preferences.
+
 [Русский](README.md) · [Releases](https://github.com/AkeksanderS/Luma-PDF/releases) · [CI](https://github.com/AkeksanderS/Luma-PDF/actions)
 
 Read, search, print and organize PDFs locally. The application UI is Russian. The installer offers English and Russian.

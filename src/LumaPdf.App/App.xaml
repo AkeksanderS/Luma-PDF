@@ -66,6 +66,53 @@
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="Padding" Value="7,5" />
             </Style>
+            <Style TargetType="ContextMenu">
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
+                    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource HoverBrush}" BorderThickness="1" Padding="6"><ItemsPresenter/></Border>
+                </ControlTemplate></Setter.Value></Setter>
+            </Style>
+            <Style TargetType="MenuItem">
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+                    <Grid>
+                        <Border x:Name="Tile" CornerRadius="6" Padding="8,7" Background="Transparent">
+                            <DockPanel>
+                                <TextBlock Width="20" x:Name="Tick"/>
+                                <TextBlock Width="16" DockPanel.Dock="Right" x:Name="Arrow"/>
+                                <TextBlock Text="{TemplateBinding InputGestureText}" DockPanel.Dock="Right" Margin="24,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                            </DockPanel>
+                        </Border>
+                        <Popup x:Name="PART_Popup" Placement="Right" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False" AllowsTransparency="True">
+                            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource HoverBrush}" BorderThickness="1" Padding="6"><ItemsPresenter/></Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HasItems" Value="True"><Setter TargetName="Arrow" Property="Text" Value="›"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tick" Property="Text" Value="✓"/></Trigger>
+                        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Tile" Property="Opacity" Value="0.45"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate></Setter.Value></Setter>
+            </Style>
+            <Style TargetType="ScrollBar">
+                <Setter Property="Width" Value="15"/><Setter Property="Height" Value="Auto"/>
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="{DynamicResource WindowBrush}">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
+                            <Track.DecreaseRepeatButton><RepeatButton x:Name="Less" Command="ScrollBar.PageUpCommand" Opacity="0"/></Track.DecreaseRepeatButton>
+                            <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="{DynamicResource MutedBrush}" CornerRadius="6" Margin="3" Opacity="0.65"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+                            <Track.IncreaseRepeatButton><RepeatButton x:Name="More" Command="ScrollBar.PageDownCommand" Opacity="0"/></Track.IncreaseRepeatButton>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers><Trigger Property="Orientation" Value="Horizontal">
+                        <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+                        <Setter TargetName="Less" Property="Command" Value="ScrollBar.PageLeftCommand"/><Setter TargetName="More" Property="Command" Value="ScrollBar.PageRightCommand"/>
+                    </Trigger></ControlTemplate.Triggers>
+                </ControlTemplate></Setter.Value></Setter>
+                <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Width" Value="Auto"/><Setter Property="Height" Value="15"/></Trigger></Style.Triggers>
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

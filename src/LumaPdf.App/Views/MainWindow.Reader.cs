@@ -40,6 +40,7 @@ public partial class MainWindow
         DocumentPagesList.LostMouseCapture += (_,_)=> _pan=false;
         Closing += (_,_)=>
         {
+            CapturePanels();
             Preferences.Cross=CrossFiles.IsChecked==true;
             if(WindowManager.Instance.Windows.Count==1 && Preferences.Resume)
             {
@@ -92,13 +93,16 @@ public partial class MainWindow
     {
         if(!_full)_beforeFull=Sidebar.ActualWidth;
         _full=!_full;
+        if(_full)Hub.Visibility=Visibility.Collapsed;
         if(_full) _oldState=WindowState;
         WindowState=WindowState.Normal;
         WindowStyle=_full?WindowStyle.None:WindowStyle.SingleBorderWindow;
         WindowState=_full?WindowState.Maximized:_oldState;
         foreach(int i in new[]{0,1,2,4}) Shell.RowDefinitions[i].Height=new GridLength(_full?0:new[]{48,36,42,0,30}[i]);
-        NoteBadge.Opacity=FileBadge.Opacity=_full?0:1;
         Sidebar.Width=new GridLength(_full?0:_beforeFull);
+        AdjustBars();
+        Frame();UpdateActions();
+        if(!_full&&!_viewModel.HasDocument)Hub.Visibility=Visibility.Visible;
     }
     private void ToggleNight(object sender,RoutedEventArgs e)
     {
@@ -112,21 +116,7 @@ public partial class MainWindow
         }
     }
     public static bool DarkPaper => Preferences.Night;
-    private void Options(object sender,RoutedEventArgs e)
-    {
-        var box=new StackPanel{Margin=new Thickness(22)};
-        var dlg=new Window{Owner=this,Title="Настройки чтения",Content=box,Width=440,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground};
-        var resume=new CheckBox{Content="Восстанавливать вкладки при запуске",IsChecked=Preferences.Resume,Foreground=Foreground};
-        var speed=new Slider{Minimum=.4,Maximum=2,Value=Preferences.Speed,TickFrequency=.1,IsSnapToTickEnabled=true};
-        box.Children.Add(resume);
-        box.Children.Add(new TextBlock{Text="Пути к 12 PDF последнего окна, масштаб и позиция сохраняются локально. Отключение очищает список. Закладки хранятся отдельно.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,20)});
-        box.Children.Add(new TextBlock{Text="Скорость прокрутки · от 40 до 200 %"}); box.Children.Add(speed);
-        var clear=new CheckBox{Content="Удалить все мои закладки",Foreground=Foreground,Margin=new Thickness(0,15,0,15)}; box.Children.Add(clear);
-        var ok=new Button{Content="Сохранить",IsDefault=true}; ok.Click+=(_,_)=>dlg.DialogResult=true; box.Children.Add(ok);
-        if(dlg.ShowDialog()!=true)return;
-        Preferences.Resume=resume.IsChecked==true; Preferences.Speed=speed.Value;
-        if(clear.IsChecked==true){Preferences.Marks.Clear();RefreshMarks();} SaveOptions();
-    }
+    private void Options(object sender,RoutedEventArgs e)=>Settings(2);
     private void RefreshMarks()
     {
         MarkList.ItemsSource=_viewModel.SelectedTab is {} t && Preferences.Marks.TryGetValue(t.Document.FilePath,out var marks)?marks.Select(n=>new Entry($"Страница {n}",n)).ToArray():null;

@@ -79,8 +79,11 @@ public partial class PdfTabViewModel : ObservableObject, IDisposable
         await EnsurePageLoadedAsync(page);
     }
 
-    public async Task ChangeZoomAsync(double newZoom)
+    public enum ScaleMode { Manual, Width, Page }
+    public ScaleMode Scaling {get;set;}=ScaleMode.Width;
+    public async Task ChangeZoomAsync(double newZoom, bool automatic=false)
     {
+        if(!automatic)Scaling=ScaleMode.Manual;
         if (Math.Abs(Zoom - newZoom) < 0.001)
             return;
 

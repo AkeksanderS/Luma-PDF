@@ -35,6 +35,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SetupReader();
+        Frame(); StateChanged+=(_,_)=>FrameInsets();
+        SetupModern();
+        EnableFit();
         RestoreWindowLayout();
         Closed += (_, _) => { StopMotion(); TrackZoom(null); };
         DocumentPagesList.PreviewMouseDown += (_, _) => StopMotion();
@@ -93,6 +96,11 @@ public partial class MainWindow : Window
         try
         {
             await _viewModel.OpenAsync(filePath);
+            if(_viewModel.SelectedTab is {} opened && string.Equals(opened.Document.FilePath,Path.GetFullPath(filePath),StringComparison.OrdinalIgnoreCase))
+            {
+                Hub.Visibility=Visibility.Collapsed;
+                if(LayoutPrefs.History){ LayoutPrefs.Visit(opened.Document.FilePath);SaveOptions(); }
+            }
         }
         catch (Exception ex)
         {
@@ -177,6 +185,7 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.SelectedTab))
         {
             StopMotion();
+            SelectionUpdated();
             TrackZoom(_viewModel.SelectedTab);
             RefreshMarks(); OutlineList.ItemsSource=null; OutlineStatus.Text="";
             ShowPair();
@@ -530,25 +539,22 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void FitWidth_Click(object sender, RoutedEventArgs e) =>
-        await _viewModel.FitToWidthAsync(Math.Max(100, DocumentPagesList.ActualWidth - 52));
-
-    private async void FitPage_Click(object sender, RoutedEventArgs e) =>
-        await _viewModel.FitPageAsync(Math.Max(100, DocumentPagesList.ActualWidth - 52), Math.Max(100, DocumentPagesList.ActualHeight - 52));
+    private void FitWidth_Click(object sender,RoutedEventArgs e)=>ChooseScale(PdfTabViewModel.ScaleMode.Width);
+    private void FitPage_Click(object sender,RoutedEventArgs e)=>ChooseScale(PdfTabViewModel.ScaleMode.Page);
 
     private void MenuOpen(object sender,RoutedEventArgs e){var b=(Button)sender;b.ContextMenu.PlacementTarget=b;b.ContextMenu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;b.ContextMenu.IsOpen=true;}
     private void ExitWindow(object sender,RoutedEventArgs e)=>Close();
     private void HandMode(object sender,RoutedEventArgs e){DocumentPagesList.Cursor=Hand.IsChecked?Cursors.Hand:null;DocumentPagesList.ForceCursor=Hand.IsChecked;}
     private void ThemeButton_Click(object sender, RoutedEventArgs e)
     {
-        _isLightTheme = !_isLightTheme;
-        ApplyTheme(_isLightTheme);
+        ChangeTheme(!_isLightTheme);
     }
 
     private void ApplyTheme(bool isLight)
     {
-        SetBrush("WindowBrush", isLight ? "#F4F5F8" : "#17181F");
-        SetBrush("PanelBrush", isLight ? "#FFFFFF" : "#20212A");
+        SetBrush("AccentBrush",Palette[LayoutPrefs.Accent]);
+        SetBrush("WindowBrush", isLight ? "#F4F5F9" : "#171922");
+        SetBrush("PanelBrush", isLight ? "#FFFFFF" : "#222530");
         SetBrush("SurfaceBrush", isLight ? "#E9EAF0" : "#292B36");
         SetBrush("HoverBrush", isLight ? "#DCDDE5" : "#363846");
         SetBrush("DocumentCanvasBrush", isLight ? "#E5E7ED" : "#14151B");
@@ -562,6 +568,12 @@ public partial class MainWindow : Window
 
     private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if(e.Key==Key.OemComma && Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;if(!e.IsRepeat)Settings(0);return;}
+        if(e.Key==Key.T && Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;OpenHub(0);return;}
+        if(e.Key==Key.F8 && Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(!e.IsRepeat)ToolsToggle(this,e);return;}
+        if(Hub.IsVisible && e.Key==Key.Escape){BackToPdf(this,e);e.Handled=true;return;}
+        if(Hub.IsVisible && e.Key==Key.W && Keyboard.Modifiers==ModifierKeys.Control){BackToPdf(this,e);e.Handled=true;return;}
+        if(Hub.IsVisible && e.Key is not (Key.O or Key.Tab or Key.T))return;
         if(e.Key==Key.P && Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;if(!e.IsRepeat)Print(this,e);return;}
         if(e.Key==Key.F4 && Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(!e.IsRepeat)PanelToggle(this,e);return;}
         if(e.Key==Key.T && Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)){e.Handled=true;if(!e.IsRepeat)Reopen(this,e);return;}
@@ -703,6 +715,12 @@ public partial class MainWindow : Window
             {
                 if (!ReferenceEquals(payload.SourceWindow, mainWindow))
                     await WindowManager.Instance.MoveTabToWindow(payload.Tab, payload.SourceWindow, mainWindow);
+                else if(e.OriginalSource is Visual hit && (hit as TabItem ?? FindVisualParent<TabItem>(hit))?.DataContext is PdfTabViewModel dest)
+                {
+                    var docs=_viewModel.Documents;
+                    if(docs.Contains(payload.Tab)&&docs.Contains(dest)&&payload.Tab!=dest)docs.Move(docs.IndexOf(payload.Tab),docs.IndexOf(dest));
+                    _viewModel.SelectedTab=payload.Tab;
+                }
                 e.Effects = DragDropEffects.Move;
             }
             e.Handled = true;
