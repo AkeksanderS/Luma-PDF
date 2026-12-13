@@ -13,6 +13,7 @@ public partial class MainWindow
     private static readonly ReaderState Preferences = ReaderState.Load();
     private readonly Dictionary<string,double> _offsets = new(StringComparer.OrdinalIgnoreCase);
     private ScrollViewer? Reader => FindVisualChildren<ScrollViewer>(DocumentPagesList).FirstOrDefault();
+    private double _beforeFull;
     private bool _full, _pan;
     private WindowState _oldState;
     private Point _origin;
@@ -89,6 +90,7 @@ public partial class MainWindow
     }
     private void Full(object sender,RoutedEventArgs e)
     {
+        if(!_full)_beforeFull=Sidebar.ActualWidth;
         _full=!_full;
         if(_full) _oldState=WindowState;
         WindowState=WindowState.Normal;
@@ -96,7 +98,7 @@ public partial class MainWindow
         WindowState=_full?WindowState.Maximized:_oldState;
         foreach(int i in new[]{0,1,2,4}) Shell.RowDefinitions[i].Height=new GridLength(_full?0:new[]{48,36,42,0,30}[i]);
         NoteBadge.Opacity=FileBadge.Opacity=_full?0:1;
-        Sidebar.Width=new GridLength(_full?0:240);
+        Sidebar.Width=new GridLength(_full?0:_beforeFull);
     }
     private void ToggleNight(object sender,RoutedEventArgs e)
     {

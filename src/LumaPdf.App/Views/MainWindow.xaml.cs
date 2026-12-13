@@ -508,8 +508,9 @@ public partial class MainWindow : Window
 
     private async void Window_Drop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files && Path.GetExtension(files[0]).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-            await OpenDocumentAsync(files[0]);
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
+            foreach(var path in files.Where(p=>Path.GetExtension(p).Equals(".pdf",StringComparison.OrdinalIgnoreCase)))
+                await OpenDocumentAsync(path);
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)
@@ -561,6 +562,9 @@ public partial class MainWindow : Window
 
     private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if(e.Key==Key.P && Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;if(!e.IsRepeat)Print(this,e);return;}
+        if(e.Key==Key.F4 && Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(!e.IsRepeat)PanelToggle(this,e);return;}
+        if(e.Key==Key.T && Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)){e.Handled=true;if(!e.IsRepeat)Reopen(this,e);return;}
         if(e.Key==Key.F11 || (_full && e.Key==Key.Escape)){if(!e.IsRepeat)Full(this,e);e.Handled=true;return;}
         if(e.Key==Key.D && Keyboard.Modifiers==ModifierKeys.Control){if(!e.IsRepeat)Mark(this,e);e.Handled=true;return;}
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C && !e.Handled && e.OriginalSource is not TextBox)

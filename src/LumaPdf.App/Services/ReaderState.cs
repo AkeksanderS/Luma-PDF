@@ -12,7 +12,7 @@ public class ReaderState
     public int Index {get;set;}
     public List<ReadingPlace> Files {get;set;} = [];
     public Dictionary<string,SortedSet<int>> Marks {get;set;} = new();
-    private static string FileName => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LumaPdf","reader.json");
+    private static string FileName => Path.Combine(AppFolders.Root,"reader.json");
     public static ReaderState Load()=>Load(FileName);
     internal static ReaderState Load(string file)
     {

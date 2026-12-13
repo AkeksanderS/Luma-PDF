@@ -111,11 +111,14 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    public Stack<string> RecentlyClosed { get; } = new();
+
     [RelayCommand]
     private void CloseTab(PdfTabViewModel? tab)
     {
         if (tab is null || !Documents.Contains(tab)) return;
 
+        RecentlyClosed.Push(tab.Document.FilePath);
         var closingIndex = Documents.IndexOf(tab);
         tab.Dispose();
         Documents.Remove(tab);

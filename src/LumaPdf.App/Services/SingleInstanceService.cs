@@ -7,7 +7,7 @@ namespace LumaPdf.Services;
 
 public static class SingleInstanceService
 {
-    private static readonly string PipeName = $"LumaPdf.OpenDocument.v2.{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
+    private static readonly string PipeName = $"LumaPdf.OpenDocument.v3.{AppFolders.Instance}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
 
     public static async Task<bool> SendOpenRequestAsync(string? filePath, CancellationToken cancellationToken)
     {

@@ -8,7 +8,7 @@ namespace LumaPdf;
 
 public partial class App : Application
 {
-    private const string SingleInstanceMutexName = "LumaPdf.SingleInstance.v2";
+    private static readonly string SingleInstanceMutexName = "LumaPdf.SingleInstance.v3."+AppFolders.Instance;
     private Mutex? _singleInstanceMutex;
     private CancellationTokenSource? _openRequestCancellation;
     private bool _isPrimaryInstance;

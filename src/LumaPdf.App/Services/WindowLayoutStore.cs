@@ -11,8 +11,7 @@ public sealed class WindowLayoutStore
     public WindowLayoutStore(string? filePath = null)
     {
         _filePath = filePath ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LumaPdf",
+            AppFolders.Root,
             "window-layout.json");
     }
 

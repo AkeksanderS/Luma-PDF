@@ -62,9 +62,15 @@
                         <Button.ContextMenu><ContextMenu>
                             <MenuItem Header="Файл">
                                 <MenuItem Header="Открыть PDF…" InputGestureText="Ctrl+O" Click="OpenButton_Click" />
+                                <MenuItem Header="Печать…" Click="Print" InputGestureText="Ctrl+P" />
+                                <MenuItem Header="Вернуть закрытую вкладку" Click="Reopen" InputGestureText="Ctrl+Shift+T"/>
+                                <MenuItem Header="Свойства документа" Click="FileInfoAction"/>
+                                <MenuItem Header="Копировать путь" Tag="copy" Click="FileInfoAction"/>
+                                <MenuItem Header="Открыть папку" Tag="folder" Click="FileInfoAction"/>
                                 <MenuItem Header="Закрыть окно" Click="ExitWindow" />
                             </MenuItem>
                             <MenuItem Header="Вид">
+                                <MenuItem Header="Боковая панель" Click="PanelToggle" InputGestureText="F4"/>
                                 <MenuItem x:Name="Night" Header="Ночная страница" IsCheckable="True" Click="ToggleNight" />
                                 <MenuItem x:Name="Pair" Header="Разворот · две страницы" IsCheckable="True" Click="TogglePair" />
                                 <MenuItem Header="Во весь экран" InputGestureText="F11" Click="Full" />
@@ -72,8 +78,10 @@
                             <MenuItem x:Name="Hand" Header="Рука · перетаскивать левой кнопкой" IsCheckable="True" Click="HandMode" />
                             <MenuItem Header="Добавить / убрать закладку" InputGestureText="Ctrl+D" Click="Mark" />
                             <Separator/><MenuItem Header="Настройки чтения…" Click="Options" />
+                            <MenuItem Header="О программе" Click="About"/>
                         </ContextMenu></Button.ContextMenu>
                     </Button>
+                    <Button Click="Print" ToolTip="Печать (Ctrl+P)" IsEnabled="{Binding HasDocument}"><Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" Data="M 4,7 V 1 H 16 V 7 M 4,15 H 1 V 7 H 19 V 15 H 16 M 4,11 H 16 V 19 H 4 Z"/></Button>
                     <Button Content="☆" ToolTip="Добавить или убрать закладку (Ctrl+D). Путь сохраняется локально." Click="Mark"/>
                     <Button Content="⛶" ToolTip="На весь экран (F11), выход — Esc" Click="Full"/>
                 </StackPanel>
@@ -118,7 +126,7 @@
         </Border>
         <Grid Grid.Row="3" Background="{DynamicResource DocumentCanvasBrush}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="Sidebar" Width="240" />
+                <ColumnDefinition x:Name="Sidebar" Width="240" MaxWidth="480" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource SurfaceBrush}" BorderThickness="0,0,1,0">
@@ -257,6 +265,7 @@
                     </TabItem>
                 </TabControl>
             </Border>
+            <GridSplitter Grid.Column="0" Width="5" HorizontalAlignment="Right" VerticalAlignment="Stretch" Background="{DynamicResource SurfaceBrush}" ResizeDirection="Columns" ResizeBehavior="CurrentAndNext"/>
             <Grid Grid.Column="1">
                 <ListBox x:Name="DocumentPagesList"
                          VirtualizingPanel.ScrollUnit="Pixel"
