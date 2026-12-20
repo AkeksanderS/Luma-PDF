@@ -26,7 +26,7 @@ jobs:
           dotnet-version: 10.0.x
       - name: Restore and audit direct and transitive NuGet packages
         run: dotnet restore LumaPdf.sln --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1904 -fl -flp:logfile=audit.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: NuGet-audit
@@ -47,7 +47,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Inventory failed' }
           Copy-Item READER-RU.txt,SECURITY.md,PRIVACY.md,RELEASE_NOTES.md -Destination $dir
           Get-ChildItem $dir -Filter *.pdb -Recurse | Remove-Item
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: env.REQUIRE_SIGNATURE == 'true'
         id: input-app
         with:
@@ -81,7 +81,7 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           & $iscc installer\LumaPdf.iss
           if ($LASTEXITCODE) { throw 'Setup failed' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: env.REQUIRE_SIGNATURE == 'true'
         id: input-setup
         with:
@@ -121,12 +121,12 @@ jobs:
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/LumaPdf-Portable-$v-win-x64.zip"
           Get-ChildItem dist -File | Sort-Object Name | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name } | Set-Content SHA256SUMS.txt -Encoding ascii
           Move-Item SHA256SUMS.txt dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: WinGet-draft
           path: artifacts/winget/*.yaml
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: LumaPDF-win-x64
           path: dist/*
