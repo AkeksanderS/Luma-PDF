@@ -2,9 +2,11 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Automation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using System.Windows.Input;
 using LumaPdf.Services;
 using Microsoft.Win32;
 
@@ -165,6 +167,27 @@ public partial class MainWindow
             Refresh();
         };
         undo.Click += (_, _) => { batch.Undo(); Refresh(); SchedulePreview(); }; redo.Click += (_, _) => { batch.Redo(); Refresh(); SchedulePreview(); };
+        void BatchPreviewKeyDown(object? _, KeyEventArgs args)
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0 || args.OriginalSource is TextBoxBase)
+                return;
+
+            if (args.Key == Key.Z && batch.CanUndo)
+            {
+                batch.Undo();
+                Refresh();
+                SchedulePreview();
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Y && batch.CanRedo)
+            {
+                batch.Redo();
+                Refresh();
+                SchedulePreview();
+                args.Handled = true;
+            }
+        }
+        window.PreviewKeyDown += BatchPreviewKeyDown;
         close.Click += (_, _) => window.Close();
         window.Closing += (_, args) =>
         {
@@ -172,7 +195,7 @@ public partial class MainWindow
             var warning = saved ? null : BatchDiscardWarning.ForClose(batch.HasUnsavedWork, text.Text);
             if (warning is not null && MessageBox.Show(window, warning, "Пакет фигур", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) args.Cancel = true;
         };
-        window.Closed += (_, _) => { closed = true; debounce.Stop(); coordinator.Dispose(); };
+        window.Closed += (_, _) => { closed = true; window.PreviewKeyDown -= BatchPreviewKeyDown; debounce.Stop(); coordinator.Dispose(); };
         CancelEventHandler ownerClosing = (_, args) => { if (closed) return; window.Close(); if (!closed) args.Cancel = true; };
         Closing += ownerClosing;
         save.Click += async (_, _) =>
