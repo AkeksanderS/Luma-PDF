@@ -17,6 +17,7 @@ public partial class MainWindow
     private long _lastWheel = Environment.TickCount64;
     private bool _switching;
     private PdfTabViewModel? _readingTab;
+    private (PdfPageViewModel Page, double RelativeTop)? _zoomAnchor;
 
     private void TrackZoom(PdfTabViewModel? tab)
     {
@@ -32,13 +33,32 @@ public partial class MainWindow
         if(e.PropertyName==nameof(PdfTabViewModel.Zoom))RefreshSheet();
         if (e.PropertyName != nameof(PdfTabViewModel.Zoom)) return;
         StopMotion();
+        if (sender == _readingTab && Reader is { } view && _viewModel.SelectedTab is { } selected)
+        {
+            var page = selected.CurrentPageView;
+            if (page is not null && DocumentPagesList.ItemContainerGenerator.ContainerFromIndex(page.PageNumber - 1) is FrameworkElement item)
+                _zoomAnchor = (page, item.TranslatePoint(new Point(), view).Y);
+        }
         if(Pair.IsChecked){ Dispatcher.InvokeAsync(ShowPair); return; }
         Dispatcher.InvokeAsync(() =>
         {
             if (sender != _readingTab || _readingTab == null) return;
             foreach (var item in FindVisualChildren<ListBoxItem>(DocumentPagesList))
                 if (item.DataContext is PdfPageViewModel page) _ = page.EnsureLoadedAsync(_readingTab.Zoom);
+            RestoreZoomAnchor();
         }, DispatcherPriority.Loaded);
+    }
+
+    private void RestoreZoomAnchor()
+    {
+        if (_zoomAnchor is not { } anchor || Reader is not { } view || _viewModel.SelectedTab is not { } tab)
+            return;
+        if (DocumentPagesList.ItemContainerGenerator.ContainerFromIndex(anchor.Page.PageNumber - 1) is FrameworkElement item)
+        {
+            var currentTop = item.TranslatePoint(new Point(), view).Y;
+            view.ScrollToVerticalOffset(view.VerticalOffset + currentTop - anchor.RelativeTop);
+        }
+        _zoomAnchor = null;
     }
 
     private void StopMotion()

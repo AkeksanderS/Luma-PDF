@@ -149,6 +149,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
             }
             tab = new PdfTabViewModel(document, _pdfService, _textLayerService);
             SetCopySource(tab, copySourcePath, fullPath);
+            if (_pdfService is PdfiumRenderingService pdfium)
+            {
+                var geometries = await pdfium.MeasurePagesAsync(document, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                tab.SetPageGeometries(geometries, tab.Zoom);
+            }
             var initializeTask = tab.InitializeAsync();
             Documents.Add(tab);
             if (selectTab && ReferenceEquals(SelectedTab, selectedAtStart)) SelectedTab = tab;

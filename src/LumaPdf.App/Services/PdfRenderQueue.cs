@@ -3,7 +3,8 @@ namespace LumaPdf.Services;
 public enum PdfRenderPriority
 {
     CurrentPage = 0,
-    Thumbnail = 1
+    Prefetch = 1,
+    Thumbnail = 2
 }
 
 public sealed class PdfRenderQueue

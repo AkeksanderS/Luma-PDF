@@ -1,3 +1,4 @@
+using System.IO;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows.Media.Imaging;
@@ -17,7 +18,9 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _textLoadCancellation;
     private Task? _textLoadTask;
     private double _loadingZoom;
+    private PdfRenderPriority _loadingPriority;
     private double? _renderedZoom;
+    private PdfiumRenderingService.PageGeometry? _geometry;
     private bool _hasLoadedText;
     private bool _disposed;
 
@@ -43,7 +46,7 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool isBusy;
     [ObservableProperty] private string statusText = string.Empty;
 
-    public Task EnsureLoadedAsync(double zoom)
+    public Task EnsureLoadedAsync(double zoom, PdfRenderPriority priority = PdfRenderPriority.CurrentPage, CancellationToken cancellationToken = default)
     {
         if (_disposed)
             return Task.CompletedTask;
@@ -52,14 +55,48 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
             return Task.CompletedTask;
 
         if (_loadTask is { IsCompleted: false } && Math.Abs(_loadingZoom - zoom) < 0.001)
-            return _loadTask;
+        {
+            if (priority >= _loadingPriority)
+                return _loadTask;
+            _loadCancellation?.Cancel();
+        }
 
         _loadCancellation?.Cancel();
-        var cancellation = new CancellationTokenSource();
+        var cancellation = cancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : new CancellationTokenSource();
         _loadCancellation = cancellation;
         _loadingZoom = zoom;
-        _loadTask = LoadAsync(zoom, cancellation);
+        _loadingPriority = priority;
+        _loadTask = LoadAsync(zoom, priority, cancellation);
         return _loadTask;
+    }
+
+    internal void SetGeometry(PdfiumRenderingService.PageGeometry geometry, double zoom)
+    {
+        _geometry = geometry;
+        try
+        {
+            ReservedHeight = PdfiumRenderingService.MeasureHeight(geometry, zoom);
+        }
+        catch (InvalidDataException)
+        {
+            // Keep the placeholder when the page exceeds the render budget.
+        }
+    }
+
+    internal void UpdateReservedHeight(double zoom)
+    {
+        if (_geometry is null)
+            return;
+        try
+        {
+            ReservedHeight = PdfiumRenderingService.MeasureHeight(_geometry, zoom);
+        }
+        catch (InvalidDataException)
+        {
+            // The renderer will report the user-visible error; do not collapse the item.
+        }
     }
 
     public Task EnsureTextLoadedAsync()
@@ -76,17 +113,18 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
         return _textLoadTask;
     }
 
-    public void Invalidate()
+    public void Invalidate(bool preserveImage = false)
     {
         _loadCancellation?.Cancel();
         _loadCancellation = null;
         _loadTask = null;
         _renderedZoom = null;
-        PageImage = null;
+        if (!preserveImage)
+            PageImage = null;
         IsBusy = false;
     }
 
-    private async Task LoadAsync(double zoom, CancellationTokenSource cancellation)
+    private async Task LoadAsync(double zoom, PdfRenderPriority priority, CancellationTokenSource cancellation)
     {
         var token = cancellation.Token;
         IsBusy = true;
@@ -95,12 +133,8 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
 
         try
         {
-            var progress=new Progress<int>(height=>
-            {
-                if(!token.IsCancellationRequested && ReferenceEquals(_loadCancellation,cancellation)) ReservedHeight=height;
-            });
             var rendered = _pdfService is PdfiumRenderingService pdf
-                ? await pdf.RenderMeasuredAsync(_document,PageNumber-1,zoom,token,progress)
+                ? await pdf.RenderMeasuredAsync(_document,PageNumber-1,zoom,token,null,priority)
                 : await _pdfService.RenderPageAsync(_document,PageNumber-1,zoom,token);
             token.ThrowIfCancellationRequested();
             if (_disposed || !ReferenceEquals(_loadCancellation, cancellation))

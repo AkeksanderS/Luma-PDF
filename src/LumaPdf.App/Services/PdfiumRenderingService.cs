@@ -8,6 +8,7 @@ namespace LumaPdf.Services;
 
 public sealed class PdfiumRenderingService : IPdfRenderingService
 {
+    internal sealed record PageGeometry(double WidthPoints, double HeightPoints);
     internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource,SheetMetrics> Sheets = new();
     private readonly PdfRenderQueue _renderQueue = PdfRenderQueue.Shared;
 
@@ -30,10 +31,42 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
     public Task<BitmapSource> RenderPageAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken) =>
         RenderMeasuredAsync(document,zeroBasedPage,zoom,cancellationToken,null);
 
-    public async Task<BitmapSource> RenderMeasuredAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken, IProgress<int>? height)
+    internal async Task<IReadOnlyList<PageGeometry?>> MeasurePagesAsync(PdfDocumentInfo document, CancellationToken cancellationToken)
     {
-        var dpi = Math.Clamp((int)Math.Round(110 * zoom), 28, 420);
-        return await RenderAsync(document, zeroBasedPage, new RenderOptions(Dpi: dpi, WithAnnotations: true), $"{zoom:P0} zoom", PdfRenderPriority.CurrentPage, cancellationToken,height);
+        return await _renderQueue.EnqueueAsync(PdfRenderPriority.CurrentPage, token => Task.Run(() =>
+        {
+            var result = new PageGeometry?[document.PageCount];
+            var validatedPath = PdfInputPolicy.ValidateFile(document.FilePath);
+            using var pdfStream = File.OpenRead(validatedPath);
+            for (var page = 0; page < result.Length; page++)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    pdfStream.Position = 0;
+                    var size = Conversion.GetPageSize(pdfStream, page, leaveOpen: true);
+                    result[page] = new PageGeometry(size.Width, size.Height);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // A malformed or oversized page keeps the lazy-render fallback;
+                    // it must not prevent the rest of the document from opening.
+                    Trace.TraceInformation("PDF page geometry unavailable ({0})", ex.GetType().Name);
+                }
+            }
+            return (IReadOnlyList<PageGeometry?>)result;
+        }, token), cancellationToken);
+    }
+
+    internal static int DpiForZoom(double zoom) => Math.Clamp((int)Math.Round(110 * zoom), 28, 420);
+
+    internal static int MeasureHeight(PageGeometry geometry, double zoom) =>
+        RenderBudget.Measure(geometry.WidthPoints, geometry.HeightPoints, DpiForZoom(zoom)).Height;
+
+    public async Task<BitmapSource> RenderMeasuredAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken, IProgress<int>? height, PdfRenderPriority priority = PdfRenderPriority.CurrentPage)
+    {
+        var dpi = DpiForZoom(zoom);
+        return await RenderAsync(document, zeroBasedPage, new RenderOptions(Dpi: dpi, WithAnnotations: true), $"{zoom:P0} zoom", priority, cancellationToken,height);
     }
 
     public Task<BitmapSource> RenderThumbnailAsync(PdfDocumentInfo document, int zeroBasedPage, CancellationToken cancellationToken) =>
@@ -58,7 +91,6 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
                     var size = Conversion.GetPageSize(pdfStream, zeroBasedPage, leaveOpen: true);
                     sheet=new(size.Width,size.Height);
                     var target = RenderBudget.Measure(size.Width, size.Height, options.Dpi);
-                    height?.Report(target.Height);
                     options = options with { Width = target.Width, Height = target.Height, WithAspectRatio = false };
                     pdfStream.Position = 0;
                     cancellationToken.ThrowIfCancellationRequested();

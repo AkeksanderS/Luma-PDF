@@ -13,6 +13,7 @@ public partial class PdfTabViewModel : ObservableObject, IDisposable
     private readonly IPdfRenderingService _pdfService;
     private readonly IPdfTextLayerService _textLayerService;
     private bool _disposed;
+    private CancellationTokenSource? _prefetchCancellation;
     private readonly CancellationTokenSource _formCancellation = new();
     internal Func<string, CancellationToken, Task<PdfFormResult>> InspectFormAsync { get; set; } = PdfFormInspector.InspectAsync;
     public ObservableCollection<PdfFormField> FormFields { get; } = [];
@@ -88,11 +89,23 @@ public partial class PdfTabViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(TextLines));
         OnPropertyChanged(nameof(IsBusy));
         OnPropertyChanged(nameof(StatusText));
+        SchedulePrefetch(value);
     }
 
     partial void OnZoomChanged(double value) => OnPropertyChanged(nameof(ZoomLabel));
 
-    public Task InitializeAsync() => EnsurePageLoadedAsync(CurrentPage);
+    public async Task InitializeAsync()
+    {
+        await EnsurePageLoadedAsync(CurrentPage);
+        SchedulePrefetch(CurrentPage);
+    }
+
+    internal void SetPageGeometries(IReadOnlyList<PdfiumRenderingService.PageGeometry?> geometries, double zoom)
+    {
+        for (var index = 0; index < Pages.Count && index < geometries.Count; index++)
+            if (geometries[index] is { } geometry)
+                Pages[index].SetGeometry(geometry, zoom);
+    }
 
     public async Task GoToPageAsync()
     {
@@ -122,11 +135,54 @@ public partial class PdfTabViewModel : ObservableObject, IDisposable
         Zoom = newZoom;
         foreach (var page in Pages)
         {
+            page.UpdateReservedHeight(newZoom);
             if (page.IsLoaded)
-                page.Invalidate();
+                page.Invalidate(preserveImage: true);
         }
 
         await EnsurePageLoadedAsync(CurrentPage);
+        SchedulePrefetch(CurrentPage);
+    }
+
+    private void SchedulePrefetch(int pageNumber)
+    {
+        if (_pdfService is not PdfiumRenderingService)
+            return;
+        _prefetchCancellation?.Cancel();
+        _prefetchCancellation?.Dispose();
+        if (_disposed)
+            return;
+
+        var cancellation = new CancellationTokenSource();
+        _prefetchCancellation = cancellation;
+        _ = PrefetchNeighborsAsync(pageNumber, cancellation);
+    }
+
+    private async Task PrefetchNeighborsAsync(int pageNumber, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            foreach (var neighbor in new[] { pageNumber + 1, pageNumber - 1 })
+            {
+                if (neighbor < 1 || neighbor > Pages.Count)
+                    continue;
+                await Pages[neighbor - 1].EnsureLoadedAsync(Zoom, PdfRenderPriority.Prefetch, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceInformation("PDF page prefetch stopped ({0})", ex.GetType().Name);
+        }
+        finally
+        {
+            if (ReferenceEquals(_prefetchCancellation, cancellation))
+            {
+                _prefetchCancellation = null;
+                cancellation.Dispose();
+            }
+        }
     }
 
     public async Task FitToWidthAsync(double availableWidth)
@@ -188,6 +244,9 @@ public partial class PdfTabViewModel : ObservableObject, IDisposable
             return;
 
         _disposed = true;
+        _prefetchCancellation?.Cancel();
+        _prefetchCancellation?.Dispose();
+        _prefetchCancellation = null;
         _formCancellation.Cancel();
         FormFields.Clear();
         foreach (var thumbnail in Thumbnails)
