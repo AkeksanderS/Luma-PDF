@@ -8,14 +8,29 @@ using LumaPdf.Services;
 namespace LumaPdf.Views;
 public partial class MainWindow
 {
-    private void Print(object sender,RoutedEventArgs args)
+    private bool _printInProgress;
+
+    private async void Print(object sender,RoutedEventArgs args)
     {
-        if(_viewModel.SelectedTab is not {} tab)return;
+        if(_isClosed || _printInProgress || _viewModel.SelectedTab is not {} tab)return;
+        _printInProgress=true;
+        using var preparation=new CancellationTokenSource();
+        void CancelOnClose(object? sender,EventArgs e)=>preparation.Cancel();
+        void CancelOnTabChange(object? sender,System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if(e.PropertyName==nameof(_viewModel.SelectedTab) && !ReferenceEquals(_viewModel.SelectedTab,tab))preparation.Cancel();
+        }
+        Closed+=CancelOnClose;
+        _viewModel.PropertyChanged+=CancelOnTabChange;
         try
         {
+            var document=await new PdfiumRenderingService().OpenAsync(tab.Document.FilePath,preparation.Token).WaitAsync(preparation.Token);
+            preparation.Token.ThrowIfCancellationRequested();
+            if(_isClosed || !ReferenceEquals(_viewModel.SelectedTab,tab))return;
+            int count=document.PageCount;
+            Closed-=CancelOnClose;
+            _viewModel.PropertyChanged-=CancelOnTabChange;
             using var input=File.OpenRead(PdfInputPolicy.ValidateFile(tab.Document.FilePath));
-            int count=PDFtoImage.Conversion.GetPageCount(input,leaveOpen:true);
-            PdfInputPolicy.ValidatePageCount(count);
             var panel=new StackPanel { Width=242,Margin=new Thickness(18) };
             var root=new DockPanel(); var controls=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             DockPanel.SetDock(controls,Dock.Left);root.Children.Add(controls);
@@ -110,6 +125,17 @@ public partial class MainWindow
             };
             Refresh();window.ShowDialog();
         }
-        catch(Exception ex){MessageBox.Show(this,"Не удалось открыть печать: "+ex.Message,"Luma PDF");}
+        catch(OperationCanceledException) when(preparation.IsCancellationRequested) { }
+        catch(Exception ex)
+        {
+            if(!_isClosed && !preparation.IsCancellationRequested && ReferenceEquals(_viewModel.SelectedTab,tab))
+                MessageBox.Show(this,"Не удалось открыть печать: "+ex.Message,"Luma PDF");
+        }
+        finally
+        {
+            Closed-=CancelOnClose;
+            _viewModel.PropertyChanged-=CancelOnTabChange;
+            _printInProgress=false;
+        }
     }
 }

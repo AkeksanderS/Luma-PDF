@@ -9,11 +9,14 @@ using LumaPdf.Services;
 
 namespace LumaPdf.ViewModels;
 
-public partial class MainViewModel : ObservableObject
+public partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly IPdfRenderingService _pdfService;
     private readonly IPdfTextSearchService _textSearchService;
     private readonly IPdfTextLayerService _textLayerService;
+    private readonly CancellationTokenSource _openCancellation = new();
+    private readonly Dictionary<string, int> _pendingOpens = new(StringComparer.OrdinalIgnoreCase);
+    private bool _disposed;
     private CancellationTokenSource? _searchCancellation;
 
     public MainViewModel(
@@ -54,6 +57,15 @@ public partial class MainViewModel : ObservableObject
     public bool HasDocument => SelectedTab is not null;
     public string StatusText => SelectedTab?.StatusText ?? "Откройте PDF-файл или перетащите его в окно";
 
+    public void RecordCopySource(string sourcePath, string copyPath)
+    {
+        var fullPath = Path.GetFullPath(copyPath);
+        var copy = Documents.FirstOrDefault(tab => string.Equals(tab.Document.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
+        var fullSourcePath = Path.GetFullPath(sourcePath);
+        if (copy is not null && !string.Equals(fullSourcePath, fullPath, StringComparison.OrdinalIgnoreCase))
+            copy.PreviousCopySourcePath = fullSourcePath;
+    }
+
     public void SelectRelativeTab(int offset)
     {
         if (Documents.Count < 2 || SelectedTab is null) return;
@@ -62,21 +74,60 @@ public partial class MainViewModel : ObservableObject
         SelectedTab = Documents[nextIndex];
     }
 
+    public bool TryMoveTabTo(PdfTabViewModel tab, MainViewModel target)
+    {
+        if (_disposed || target._disposed || ReferenceEquals(this, target) || !Documents.Contains(tab))
+            return false;
+
+        var path = Path.GetFullPath(tab.Document.FilePath);
+        if (target._pendingOpens.ContainsKey(path) || target.Documents.Any(item =>
+            string.Equals(Path.GetFullPath(item.Document.FilePath), path, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        Documents.Remove(tab);
+        if (ReferenceEquals(SelectedTab, tab))
+            SelectedTab = Documents.LastOrDefault();
+        target.Documents.Add(tab);
+        target.SelectedTab = tab;
+        return true;
+    }
+
     private void OnSelectedTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(PdfTabViewModel.StatusText) or nameof(PdfTabViewModel.IsBusy))
             OnPropertyChanged(nameof(StatusText));
     }
 
-    public async Task OpenAsync(string filePath)
+    public async Task OpenAsync(string filePath, bool selectTab = true, string? copySourcePath = null)
     {
+        if (_disposed) throw new OperationCanceledException();
         var fullPath = Path.GetFullPath(filePath);
+        if (!WindowManager.Instance.TryBeginOpen(fullPath))
+            throw new FileOperationBusyException();
+        _pendingOpens.TryGetValue(fullPath, out var pendingCount);
+        _pendingOpens[fullPath] = pendingCount + 1;
+        try
+        {
+            await OpenCoreAsync(fullPath, selectTab, copySourcePath);
+        }
+        finally
+        {
+            if (_pendingOpens[fullPath] == 1) _pendingOpens.Remove(fullPath);
+            else _pendingOpens[fullPath]--;
+            WindowManager.Instance.EndOpen(fullPath);
+        }
+    }
+
+    private async Task OpenCoreAsync(string fullPath, bool selectTab, string? copySourcePath)
+    {
+        var selectedAtStart = SelectedTab;
         var existingTab = Documents.FirstOrDefault(tab =>
             string.Equals(tab.Document.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
 
         if (existingTab is not null)
         {
-            SelectedTab = existingTab;
+            SetCopySource(existingTab, copySourcePath, fullPath);
+            if (selectTab) SelectedTab = existingTab;
             return;
         }
 
@@ -85,17 +136,27 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var metadataTimer = Stopwatch.StartNew();
-            var document = await _pdfService.OpenAsync(fullPath, CancellationToken.None);
+            var cancellationToken = _openCancellation.Token;
+            var document = await _pdfService.OpenAsync(fullPath, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             System.Diagnostics.Trace.TraceInformation("PDF metadata opened in {0:F0} ms ({1} pages)", metadataTimer.Elapsed.TotalMilliseconds, document.PageCount);
+            existingTab = Documents.FirstOrDefault(item => string.Equals(item.Document.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
+            if (existingTab is not null)
+            {
+                SetCopySource(existingTab, copySourcePath, fullPath);
+                if (selectTab && ReferenceEquals(SelectedTab, selectedAtStart)) SelectedTab = existingTab;
+                return;
+            }
             tab = new PdfTabViewModel(document, _pdfService, _textLayerService);
+            SetCopySource(tab, copySourcePath, fullPath);
             var initializeTask = tab.InitializeAsync();
             Documents.Add(tab);
-            SelectedTab = tab;
+            if (selectTab && ReferenceEquals(SelectedTab, selectedAtStart)) SelectedTab = tab;
             await initializeTask;
         }
         catch (Exception ex)
         {
-            if (tab is not null)
+            if (tab is not null && Documents.Contains(tab))
             {
                 tab.Dispose();
                 Documents.Remove(tab);
@@ -111,7 +172,28 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    private static void SetCopySource(PdfTabViewModel tab, string? sourcePath, string copyPath)
+    {
+        if (sourcePath is null) return;
+        var fullSourcePath = Path.GetFullPath(sourcePath);
+        if (!string.Equals(fullSourcePath, copyPath, StringComparison.OrdinalIgnoreCase))
+            tab.PreviousCopySourcePath = fullSourcePath;
+    }
+
     public Stack<string> RecentlyClosed { get; } = new();
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _openCancellation.Cancel();
+        _searchCancellation?.Cancel();
+        SelectedTab = null;
+        foreach (var tab in Documents)
+            tab.Dispose();
+        Documents.Clear();
+        _openCancellation.Dispose();
+    }
 
     [RelayCommand]
     private void CloseTab(PdfTabViewModel? tab)

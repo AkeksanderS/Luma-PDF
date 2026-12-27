@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private readonly PdfDocumentEditingService _documentEditingService = new();
     private readonly WindowLayoutStore _windowLayoutStore = new();
     private bool _isLightTheme;
+    private bool _isClosed;
     private Point? _notePosition;
     private string? _notePositionDocumentPath;
     private int _notePositionPage;
@@ -39,7 +40,7 @@ public partial class MainWindow : Window
         SetupModern();
         EnableFit();
         RestoreWindowLayout();
-        Closed += (_, _) => { StopMotion(); TrackZoom(null); };
+        Closed += (_, _) => { _isClosed = true; StopMotion(); TrackZoom(null); _viewModel.Dispose(); };
         DocumentPagesList.PreviewMouseDown += (_, _) => StopMotion();
         PreviewKeyDown += (_, _) => StopMotion();
         Closing += MainWindow_Closing;
@@ -91,21 +92,62 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task OpenDocumentAsync(string filePath)
+    private async Task OpenDocumentAsync(string filePath, string? copySourcePath = null, bool selectTab = true)
     {
+        if (_isClosed) return;
         try
         {
-            await _viewModel.OpenAsync(filePath);
+            await _viewModel.OpenAsync(filePath, selectTab, copySourcePath);
+            if (_isClosed) return;
             if(_viewModel.SelectedTab is {} opened && string.Equals(opened.Document.FilePath,Path.GetFullPath(filePath),StringComparison.OrdinalIgnoreCase))
             {
                 Hub.Visibility=Visibility.Collapsed;
                 if(LayoutPrefs.History){ LayoutPrefs.Visit(opened.Document.FilePath);SaveOptions(); }
             }
         }
+        catch (Exception ex) when (_isClosed)
+        {
+            System.Diagnostics.Trace.TraceError("PDF open failed after window closed ({0})", ex.GetType().Name);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (FileOperationBusyException)
+        {
+            MessageBox.Show(this, "Файл сейчас сохраняется. Повторите открытие после завершения операции.", "Файл занят", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
         catch (Exception ex)
         {
             MessageBox.Show(this, $"Не удалось открыть документ. Возможно, файл повреждён или имеет неподдерживаемую защиту.\n\n{ex.Message}", "Ошибка открытия PDF", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private async void OpenPreviousCopySource_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedTab?.PreviousCopySourcePath is { } path)
+            await OpenDocumentAsync(path);
+    }
+
+    private async Task<bool> SaveToAvailablePathAsync(string path, Func<Task> save)
+    {
+        if (File.Exists(path))
+        {
+            MessageBox.Show(this, "Файл уже существует. Выберите новое имя: перезапись запрещена.", "Файл существует", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+        if (!WindowManager.Instance.TryBeginSave(path))
+        {
+            MessageBox.Show(this, "Файл открыт или занят другой операцией. Выберите другое имя или закройте документ.", "Файл занят", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+        try { await save(); }
+        catch (Exception ex) when (_isClosed)
+        {
+            System.Diagnostics.Trace.TraceError("PDF save failed after window closed ({0})", ex.GetType().Name);
+            return false;
+        }
+        finally { WindowManager.Instance.EndSave(path); }
+        return !_isClosed;
     }
 
     private async void ThumbnailList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -141,10 +183,84 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void AddText_Click(object sender, RoutedEventArgs e)
+    {
+        var tab = _viewModel.SelectedTab;
+        var originalText = PageTextBox.Text;
+        var text = originalText.Trim();
+        if (tab is null || text.Length == 0)
+            return;
+        if (_notePosition is null || !string.Equals(_notePositionDocumentPath, tab.Document.FilePath, StringComparison.OrdinalIgnoreCase) || _notePositionPage != tab.CurrentPage)
+        {
+            MessageBox.Show(this, "Сначала щёлкните правой кнопкой по странице, чтобы выбрать место текста.", "Не выбрано место", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var page = tab.CurrentPage;
+        var position = _notePosition.Value;
+        var dialog = new SaveFileDialog
+        {
+            Title = "Сохранить PDF с текстом",
+            Filter = "PDF-документы (*.pdf)|*.pdf",
+            DefaultExt = ".pdf",
+            AddExtension = true,
+            FileName = Path.GetFileNameWithoutExtension(tab.Document.FilePath) + "_with_text.pdf",
+            OverwritePrompt = false
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        try
+        {
+            var sourcePath = tab.Document.FilePath;
+            if (!await SaveToAvailablePathAsync(dialog.FileName, () => _documentEditingService.AddTextCopyAsync(tab.Document.FilePath, page, text, position.X, position.Y, dialog.FileName, TextFontSizeSlider.Value, (PdfTextColor)TextColorComboBox.SelectedIndex))) return;
+            if (PageTextBox.Text == originalText) PageTextBox.Clear();
+            await OpenDocumentAsync(dialog.FileName, sourcePath, ReferenceEquals(_viewModel.SelectedTab, tab));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("PDF text save failed ({0})", ex.GetType().Name);
+            if (!_isClosed) MessageBox.Show(this, $"Не удалось сохранить PDF с текстом. Исходный файл не изменён.\n\n{ex.Message}", "Ошибка сохранения", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void AddRectangle_Click(object sender, RoutedEventArgs e) => await AddShapeAsync(false);
+
+    private async void AddEllipse_Click(object sender, RoutedEventArgs e) => await AddShapeAsync(true);
+
+    private async Task AddShapeAsync(bool ellipse)
+    {
+        var shape = ellipse ? "эллипсом" : "рамкой";
+        var tab = _viewModel.SelectedTab;
+        if (tab is null) return;
+        if (_notePosition is not { } position || !string.Equals(_notePositionDocumentPath, tab.Document.FilePath, StringComparison.OrdinalIgnoreCase) || _notePositionPage != tab.CurrentPage)
+        {
+            MessageBox.Show(this, "Сначала щёлкните правой кнопкой по странице, чтобы выбрать верхний левый угол фигуры.", "Не выбрано место", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var page = tab.CurrentPage;
+        var width = ShapeWidthSlider.Value;
+        var height = ShapeHeightSlider.Value;
+        var color = (PdfTextColor)ShapeColorComboBox.SelectedIndex;
+        var dialog = new SaveFileDialog { Title = $"Сохранить PDF с {shape}", Filter = "PDF-документы (*.pdf)|*.pdf", DefaultExt = ".pdf", AddExtension = true, FileName = Path.GetFileNameWithoutExtension(tab.Document.FilePath) + (ellipse ? "_with_ellipse.pdf" : "_with_rectangle.pdf"), OverwritePrompt = false };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            var sourcePath = tab.Document.FilePath;
+            if (!await SaveToAvailablePathAsync(dialog.FileName, () => ellipse ? _documentEditingService.AddEllipseCopyAsync(tab.Document.FilePath, page, position.X, position.Y, dialog.FileName, width, height, color) : _documentEditingService.AddRectangleCopyAsync(tab.Document.FilePath, page, position.X, position.Y, dialog.FileName, width, height, color))) return;
+            await OpenDocumentAsync(dialog.FileName, sourcePath, ReferenceEquals(_viewModel.SelectedTab, tab));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("PDF shape save failed ({0})", ex.GetType().Name);
+            if (!_isClosed) MessageBox.Show(this, $"Не удалось сохранить PDF с {shape}. Исходный файл не изменён.\n\n{ex.Message}", "Ошибка сохранения", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private async void AddNote_Click(object sender, RoutedEventArgs e)
     {
         var tab = _viewModel.SelectedTab;
-        var note = NoteTextBox.Text.Trim();
+        var originalNote = NoteTextBox.Text;
+        var note = originalNote.Trim();
         if (tab is null || note.Length == 0)
             return;
         if (_notePosition is null || !string.Equals(_notePositionDocumentPath, tab.Document.FilePath, StringComparison.OrdinalIgnoreCase) || _notePositionPage != tab.CurrentPage)
@@ -160,23 +276,22 @@ public partial class MainWindow : Window
             DefaultExt = ".pdf",
             AddExtension = true,
             FileName = Path.GetFileNameWithoutExtension(tab.Document.FilePath) + "_with_note.pdf",
-            OverwritePrompt = true
+            OverwritePrompt = false
         };
         if (dialog.ShowDialog(this) != true)
             return;
 
         try
         {
-            await _documentEditingService.AddNoteCopyAsync(tab.Document.FilePath, tab.CurrentPage, note, _notePosition.Value.X, _notePosition.Value.Y, dialog.FileName);
-            NoteTextBox.Clear();
-            _notePosition = null;
-            NotePlacementText.Text = "Щёлкните правой кнопкой по странице, чтобы выбрать место заметки";
-            await OpenDocumentAsync(dialog.FileName);
+            var sourcePath = tab.Document.FilePath;
+            if (!await SaveToAvailablePathAsync(dialog.FileName, () => _documentEditingService.AddNoteCopyAsync(tab.Document.FilePath, tab.CurrentPage, note, _notePosition.Value.X, _notePosition.Value.Y, dialog.FileName))) return;
+            if (NoteTextBox.Text == originalNote) NoteTextBox.Clear();
+            await OpenDocumentAsync(dialog.FileName, sourcePath, ReferenceEquals(_viewModel.SelectedTab, tab));
         }
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceError("PDF annotation save failed ({0})", ex.GetType().Name);
-            MessageBox.Show(this, "Не удалось сохранить PDF с заметкой. Исходный файл не изменён.", "Ошибка сохранения", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!_isClosed) MessageBox.Show(this, "Не удалось сохранить PDF с заметкой. Исходный файл не изменён.", "Ошибка сохранения", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -251,6 +366,7 @@ public partial class MainWindow : Window
         _notePositionPage = page.PageNumber;
         tab.CurrentPage = page.PageNumber;
         NotePlacementText.Text = $"Место заметки выбрано · стр. {page.PageNumber}";
+        TextPlacementText.Text = $"Место текста выбрано · стр. {page.PageNumber}";
     }
 
     private void UpdateTextSelection(Canvas canvas, Point point)
@@ -424,20 +540,21 @@ public partial class MainWindow : Window
             DefaultExt = ".pdf",
             AddExtension = true,
             FileName = Path.GetFileNameWithoutExtension(tab.Document.FilePath) + "_rotated.pdf",
-            OverwritePrompt = true
+            OverwritePrompt = false
         };
         if (dialog.ShowDialog(this) != true)
             return;
 
         try
         {
-            await _documentEditingService.RotatePageCopyAsync(tab.Document.FilePath, tab.CurrentPage, degrees, dialog.FileName);
-            await OpenDocumentAsync(dialog.FileName);
+            var sourcePath = tab.Document.FilePath;
+            if (!await SaveToAvailablePathAsync(dialog.FileName, () => _documentEditingService.RotatePageCopyAsync(tab.Document.FilePath, tab.CurrentPage, degrees, dialog.FileName))) return;
+            await OpenDocumentAsync(dialog.FileName, sourcePath, ReferenceEquals(_viewModel.SelectedTab, tab));
         }
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceError("PDF page rotation failed ({0})", ex.GetType().Name);
-            MessageBox.Show(this, "Не удалось повернуть страницу. Исходный файл не изменён.", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!_isClosed) MessageBox.Show(this, "Не удалось повернуть страницу. Исходный файл не изменён.", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -446,6 +563,32 @@ public partial class MainWindow : Window
 
     private async void RemovePages_Click(object sender, RoutedEventArgs e) =>
         await RunPageOrganizationAsync("Сохранить копию без выбранных страниц", "_without_pages.pdf", (tab, range, path) => _documentEditingService.RemovePagesCopyAsync(tab.Document.FilePath, range, path));
+
+    private async void DuplicatePages_Click(object sender, RoutedEventArgs e) =>
+        await RunPageOrganizationAsync("Сохранить копию с дубликатами страниц", "_duplicated_pages.pdf", (tab, range, path) => _documentEditingService.DuplicatePagesCopyAsync(tab.Document.FilePath, range, path));
+
+    private async void InsertBlankPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedTab is not { } tab)
+            return;
+
+        var page = tab.CurrentPage;
+        var dialog = CreatePdfSaveDialog("Сохранить копию с пустой страницей", Path.GetFileNameWithoutExtension(tab.Document.FilePath) + "_blank_page.pdf");
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var sourcePath = tab.Document.FilePath;
+            if (!await SaveToAvailablePathAsync(dialog.FileName, () => _documentEditingService.InsertBlankPageCopyAsync(tab.Document.FilePath, page, dialog.FileName))) return;
+            await OpenDocumentAsync(dialog.FileName, sourcePath, ReferenceEquals(_viewModel.SelectedTab, tab));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("PDF blank page insertion failed ({0})", ex.GetType().Name);
+            if (!_isClosed) MessageBox.Show(this, $"Не удалось добавить страницу. Исходный файл не изменён.\n\n{ex.Message}", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     private async void RotateRange_Click(object sender, RoutedEventArgs e)
     {
@@ -462,18 +605,19 @@ public partial class MainWindow : Window
 
         var range = OrganizePageRangeBox.Text.Trim();
         var dialog = CreatePdfSaveDialog(title, Path.GetFileNameWithoutExtension(tab.Document.FilePath) + suffix);
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(this) != true || !ConfirmRecreatedPdf())
             return;
 
         try
         {
-            await operation(tab, range, dialog.FileName);
-            await OpenDocumentAsync(dialog.FileName);
+            var sourcePath = tab.Document.FilePath;
+            if (!await SaveToAvailablePathAsync(dialog.FileName, () => operation(tab, range, dialog.FileName))) return;
+            await OpenDocumentAsync(dialog.FileName, sourcePath, ReferenceEquals(_viewModel.SelectedTab, tab));
         }
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceError("PDF page organization failed ({0})", ex.GetType().Name);
-            MessageBox.Show(this, $"Не удалось выполнить операцию. Исходный файл не изменён.\n\n{ex.Message}", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!_isClosed) MessageBox.Show(this, $"Не удалось выполнить операцию. Исходный файл не изменён.\n\n{ex.Message}", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -490,20 +634,25 @@ public partial class MainWindow : Window
             return;
 
         var saveDialog = CreatePdfSaveDialog("Сохранить объединённый PDF", "merged.pdf");
-        if (saveDialog.ShowDialog(this) != true)
+        if (saveDialog.ShowDialog(this) != true || !ConfirmRecreatedPdf())
             return;
 
         try
         {
-            await _documentEditingService.MergeCopiesAsync(openDialog.FileNames, saveDialog.FileName);
-            await OpenDocumentAsync(saveDialog.FileName);
+            var selectedAtStart = _viewModel.SelectedTab;
+            if (!await SaveToAvailablePathAsync(saveDialog.FileName, () => _documentEditingService.MergeCopiesAsync(openDialog.FileNames, saveDialog.FileName))) return;
+            await OpenDocumentAsync(saveDialog.FileName, selectTab: ReferenceEquals(_viewModel.SelectedTab, selectedAtStart));
         }
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceError("PDF merge failed ({0})", ex.GetType().Name);
-            MessageBox.Show(this, $"Не удалось объединить PDF. Исходные файлы не изменены.\n\n{ex.Message}", "Ошибка объединения", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!_isClosed) MessageBox.Show(this, $"Не удалось объединить PDF. Исходные файлы не изменены.\n\n{ex.Message}", "Ошибка объединения", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
+
+    private bool ConfirmRecreatedPdf() => MessageBox.Show(this,
+        "Операция создаёт новый PDF из страниц. Структура каталога исходного документа может быть утрачена: например, оглавление, формы, вложения и метаданные могут не сохраниться или работать некорректно. Цифровые подписи могут быть нарушены. Исходные файлы не изменяются. Продолжить?",
+        "Предупреждение о структуре PDF", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private static SaveFileDialog CreatePdfSaveDialog(string title, string fileName) => new()
     {
@@ -512,7 +661,7 @@ public partial class MainWindow : Window
         DefaultExt = ".pdf",
         AddExtension = true,
         FileName = fileName,
-        OverwritePrompt = true
+        OverwritePrompt = false
     };
 
     private async void Window_Drop(object sender, DragEventArgs e)
@@ -692,7 +841,9 @@ public partial class MainWindow : Window
                 _isDraggingTab = true;
                 var payload = new TabDragPayload(_draggedTab, this);
                 var effect = DragDrop.DoDragDrop((DependencyObject)sender, payload, DragDropEffects.Move);
-                if (effect == DragDropEffects.None)
+                if (payload.Rejected)
+                    MessageBox.Show(this, "Не удалось перенести вкладку. Возможно, этот файл уже открыт или открывается в целевом окне. Вкладка осталась в исходном окне.", "Перенос вкладки", MessageBoxButton.OK, MessageBoxImage.Information);
+                else if (effect == DragDropEffects.None)
                     _ = WindowManager.Instance.MoveTabToNewWindow(_draggedTab, this);
                 _isDraggingTab = false;
                 _draggedTab = null;
@@ -706,7 +857,7 @@ public partial class MainWindow : Window
         _isDraggingTab = false;
     }
 
-    private async void TabControl_Drop(object sender, DragEventArgs e)
+    private void TabControl_Drop(object sender, DragEventArgs e)
     {
         if (e.Data.GetData(typeof(TabDragPayload)) is TabDragPayload payload)
         {
@@ -714,14 +865,20 @@ public partial class MainWindow : Window
             if (targetWindow is MainWindow mainWindow)
             {
                 if (!ReferenceEquals(payload.SourceWindow, mainWindow))
-                    await WindowManager.Instance.MoveTabToWindow(payload.Tab, payload.SourceWindow, mainWindow);
+                {
+                    var moved = WindowManager.Instance.MoveTabToWindow(payload.Tab, payload.SourceWindow, mainWindow);
+                    payload.Rejected = !moved;
+                    e.Effects = moved ? DragDropEffects.Move : DragDropEffects.None;
+                }
                 else if(e.OriginalSource is Visual hit && (hit as TabItem ?? FindVisualParent<TabItem>(hit))?.DataContext is PdfTabViewModel dest)
                 {
                     var docs=_viewModel.Documents;
                     if(docs.Contains(payload.Tab)&&docs.Contains(dest)&&payload.Tab!=dest)docs.Move(docs.IndexOf(payload.Tab),docs.IndexOf(dest));
                     _viewModel.SelectedTab=payload.Tab;
+                    e.Effects = DragDropEffects.Move;
                 }
-                e.Effects = DragDropEffects.Move;
+                else
+                    e.Effects = DragDropEffects.Move;
             }
             e.Handled = true;
         }
@@ -753,5 +910,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private sealed record TabDragPayload(PdfTabViewModel Tab, MainWindow SourceWindow);
+    private sealed record TabDragPayload(PdfTabViewModel Tab, MainWindow SourceWindow)
+    {
+        public bool Rejected { get; set; }
+    }
 }

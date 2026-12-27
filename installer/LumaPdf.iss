@@ -2,6 +2,9 @@
 #define AppVersion "1.5.0"
 #define AppPublisher "Luma PDF"
 #define AppExeName "LumaPdf.exe"
+#ifndef PublishDir
+  #define PublishDir "..\src\LumaPdf.App\bin\Release\net10.0-windows10.0.19041.0\win-x64\publish"
+#endif
 
 [Setup]
 AppId={{F75AB713-5A3C-4826-9E55-3E095E023B7C}
@@ -36,7 +39,7 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "Дополнительные ярлыки:"; Flags: unchecked
 
 [Files]
-Source: "..\src\LumaPdf.App\bin\Release\net10.0-windows\win-x64\publish\*"; DestDir: "{app}"; Excludes: "*.pdb,portable.flag,Data\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,portable.flag,Data\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"

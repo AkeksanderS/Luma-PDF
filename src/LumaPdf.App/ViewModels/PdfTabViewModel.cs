@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using LumaPdf.Models;
 using LumaPdf.Services;
 
@@ -12,6 +13,34 @@ public partial class PdfTabViewModel : ObservableObject, IDisposable
     private readonly IPdfRenderingService _pdfService;
     private readonly IPdfTextLayerService _textLayerService;
     private bool _disposed;
+    private readonly CancellationTokenSource _formCancellation = new();
+    internal Func<string, CancellationToken, Task<PdfFormResult>> InspectFormAsync { get; set; } = PdfFormInspector.InspectAsync;
+    public ObservableCollection<PdfFormField> FormFields { get; } = [];
+    [ObservableProperty] private string formStatus = "Нажмите «Загрузить поля». Только локальный просмотр, без изменения PDF.";
+    [ObservableProperty] private bool isFormLoading;
+
+    [RelayCommand]
+    private async Task LoadFormAsync()
+    {
+        if (_disposed || IsFormLoading) return;
+        IsFormLoading = true;
+        FormFields.Clear();
+        FormStatus = "Чтение полей…";
+        var token = _formCancellation.Token;
+        try
+        {
+            var result = await InspectFormAsync(Document.FilePath, token);
+            if (_disposed || token.IsCancellationRequested) return;
+            foreach (var field in result.Fields) FormFields.Add(field);
+            FormStatus = result.Status;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!_disposed) FormStatus = "Не удалось прочитать форму: PDF повреждён, зашифрован, не поддерживается, содержит некорректный /Fields или безымянный виджет с /V либо превышает ограничения (32 МБ, 2000 узлов).";
+        }
+        finally { if (!_disposed) IsFormLoading = false; }
+    }
 
     public PdfTabViewModel(PdfDocumentInfo document, IPdfRenderingService pdfService, IPdfTextLayerService textLayerService)
     {
@@ -34,6 +63,9 @@ public partial class PdfTabViewModel : ObservableObject, IDisposable
     public ObservableCollection<PdfPageViewModel> Pages { get; }
     public string Title => Document.FileName;
     public string ToolTip => Document.FilePath;
+    [ObservableProperty] private string? previousCopySourcePath;
+    public bool HasPreviousCopySource => PreviousCopySourcePath is not null;
+    partial void OnPreviousCopySourcePathChanged(string? value) => OnPropertyChanged(nameof(HasPreviousCopySource));
     public string PageCounter => $"{CurrentPage} / {Document.PageCount}";
     public string ZoomLabel => $"{Zoom:P0}";
     public PdfPageViewModel? CurrentPageView =>
@@ -156,6 +188,8 @@ public partial class PdfTabViewModel : ObservableObject, IDisposable
             return;
 
         _disposed = true;
+        _formCancellation.Cancel();
+        FormFields.Clear();
         foreach (var thumbnail in Thumbnails)
             thumbnail.Dispose();
         foreach (var page in Pages)

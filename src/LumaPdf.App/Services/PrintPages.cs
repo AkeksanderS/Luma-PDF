@@ -35,19 +35,24 @@ internal sealed class PrintPages(Stream input,int[] pages,int slots,bool gray,in
                 token.ThrowIfCancellationRequested();
                 int page=pages.ElementAtOrDefault(index*slots+slot);
                 if(page==0)continue;
-                input.Position=0;
-                var points=Conversion.GetPageSize(input,page-1,leaveOpen:true);
-                double scale=Math.Min((w-8)/points.Width,(h-8)/points.Height);
-                double width=points.Width*scale,height=points.Height*scale;
-                var pixels=RenderBudget.Measure(width*.75,height*.75,dpi);
-                input.Position=0;
-                using var png=new MemoryStream();
-                Conversion.SavePng(png,input,page-1,leaveOpen:true,options:new PDFtoImage.RenderOptions(Dpi:dpi,Width:pixels.Width,Height:pixels.Height,WithAspectRatio:false));
-                png.Position=0;
-                BitmapSource image=BitmapFrame.Create(png,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
-                if(gray)image=new FormatConvertedBitmap(image,PixelFormats.Gray8,null,0);
-                image.Freeze();
-                yield return (image,new Rect(40+slot%cols*w+(w-width)/2,40+slot/cols*h+(h-height)/2,width,height));
+                var layer = PdfRenderQueue.Shared.EnqueueAsync(PdfRenderPriority.CurrentPage, ct => Task.Run(() =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    input.Position=0;
+                    var points=Conversion.GetPageSize(input,page-1,leaveOpen:true);
+                    double scale=Math.Min((w-8)/points.Width,(h-8)/points.Height);
+                    double width=points.Width*scale,height=points.Height*scale;
+                    var pixels=RenderBudget.Measure(width*.75,height*.75,dpi);
+                    input.Position=0;
+                    using var png=new MemoryStream();
+                    Conversion.SavePng(png,input,page-1,leaveOpen:true,options:new PDFtoImage.RenderOptions(Dpi:dpi,Width:pixels.Width,Height:pixels.Height,WithAspectRatio:false,WithAnnotations:true));
+                    png.Position=0;
+                    BitmapSource image=BitmapFrame.Create(png,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+                    if(gray)image=new FormatConvertedBitmap(image,PixelFormats.Gray8,null,0);
+                    image.Freeze();
+                    return (image,new Rect(40+slot%cols*w+(w-width)/2,40+slot/cols*h+(h-height)/2,width,height));
+                }, ct), token).GetAwaiter().GetResult();
+                yield return layer;
             }
     }
 }

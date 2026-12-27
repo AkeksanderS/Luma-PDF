@@ -4,7 +4,7 @@
 
 ## Проект
 
-- WPF-приложение на C#, `net10.0-windows`, Windows x64.
+- WPF-приложение на C#, `net10.0-windows10.0.19041.0`, Windows x64.
 - `src/LumaPdf.App/Views/MainWindow.xaml` и `.xaml.cs` — основное окно и обработчики UI.
 - `src/LumaPdf.App/ViewModels/MainViewModel.cs` — открытые документы/вкладки и команды навигации.
 - `src/LumaPdf.App/ViewModels/PdfTabViewModel.cs` — состояние вкладки, масштаб и коллекция всех страниц документа; `PdfPageViewModel.cs` лениво рендерит видимые страницы.
@@ -33,13 +33,16 @@
 dotnet restore LumaPdf.sln
 dotnet build LumaPdf.sln -c Release
 dotnet test LumaPdf.sln -c Release
+Remove-Item -Recurse -Force src/LumaPdf.App/bin/Release/net10.0-windows10.0.19041.0/win-x64/publish -ErrorAction SilentlyContinue
 dotnet publish src/LumaPdf.App/LumaPdf.App.csproj -c Release -r win-x64 --self-contained true
-C:\Users\DEVSYS\AppData\Local\Programs\Inno" "Setup" "6\ISCC.exe installer\LumaPdf.iss
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\LumaPdf.iss
 ```
 
 **ВАЖНО:** Не задавайте `RuntimeIdentifier` и `SelfContained` постоянно в `.csproj`: это ломает ссылку тестового проекта. Для автономного выпуска передавайте `-r win-x64 --self-contained true` именно команде `dotnet publish`.
 
-Актуальная self-contained сборка win-x64 находится в `src/LumaPdf.App/bin/Release/net10.0-windows/win-x64/publish`; установщик — `artifacts/installer/LumaPdf-Setup-1.2.1-win-x64.exe`. Текущая проверка: `dotnet test LumaPdf.sln -c Release` (30 тестов успешно). Непрерывную прокрутку, выделение текста на реальных PDF и повторное открытие файла из Проводника дополнительно проверяйте вручную. Положение окна ограничивается виртуальным рабочим столом, поэтому приложение не должно открываться вне видимых экранов.
+Перед удалением папки `publish` сохраните необходимые файлы: очистка предотвращает попадание устаревших файлов в установщик. Актуальный путь — `src/LumaPdf.App/bin/Release/net10.0-windows10.0.19041.0/win-x64/publish`; имя установщика задаётся версией в `installer/LumaPdf.iss`.
+
+Историческая запись версии 1.2.1: self-contained сборка win-x64 находилась в `src/LumaPdf.App/bin/Release/net10.0-windows/win-x64/publish`; установщик — `artifacts/installer/LumaPdf-Setup-1.2.1-win-x64.exe`. Проверка: `dotnet test LumaPdf.sln -c Release` (30 тестов успешно). Непрерывную прокрутку, выделение текста на реальных PDF и повторное открытие файла из Проводника дополнительно проверяйте вручную. Положение окна ограничивается виртуальным рабочим столом, поэтому приложение не должно открываться вне видимых экранов.
 
 ## Предлагаемый порядок улучшений
 
@@ -47,3 +50,6 @@ C:\Users\DEVSYS\AppData\Local\Programs\Inno" "Setup" "6\ISCC.exe installer\LumaP
 2. По диагностическим логам определить узкое место на больших реальных PDF; при необходимости добавить ограниченный кэш между вкладками и предзагрузку соседних страниц.
 3. Улучшить миниатюры: компактная сетка/режим списка и более заметная рамка активной страницы.
 4. Позже: оглавление/закладки и история файлов.
+# Риск печати
+
+WPF `PrintDialog.PrintDocument` и `DocumentPaginator` вызываются синхронно. Во время фактической печати ожидание общей очереди PDFium или драйвера всё ещё может блокировать UI; изменение этого контракта требует отдельной проверки совместимости с WPF и драйверами.

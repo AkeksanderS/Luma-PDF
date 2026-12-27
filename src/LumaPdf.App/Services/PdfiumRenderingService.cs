@@ -9,18 +9,18 @@ namespace LumaPdf.Services;
 public sealed class PdfiumRenderingService : IPdfRenderingService
 {
     internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource,SheetMetrics> Sheets = new();
-    private readonly PdfRenderQueue _renderQueue = new();
+    private readonly PdfRenderQueue _renderQueue = PdfRenderQueue.Shared;
 
     public async Task<PdfDocumentInfo> OpenAsync(string filePath, CancellationToken cancellationToken)
     {
         var validatedPath = PdfInputPolicy.ValidateFile(filePath);
 
-        var count = await Task.Run(() =>
+        var count = await _renderQueue.EnqueueAsync(PdfRenderPriority.CurrentPage, token => Task.Run(() =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            token.ThrowIfCancellationRequested();
             using var stream = File.OpenRead(validatedPath);
             return Conversion.GetPageCount(stream);
-        }, cancellationToken);
+        }, token), cancellationToken);
 
         PdfInputPolicy.ValidatePageCount(count);
 
@@ -33,11 +33,11 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
     public async Task<BitmapSource> RenderMeasuredAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken, IProgress<int>? height)
     {
         var dpi = Math.Clamp((int)Math.Round(110 * zoom), 28, 420);
-        return await RenderAsync(document, zeroBasedPage, new RenderOptions(Dpi: dpi), $"{zoom:P0} zoom", PdfRenderPriority.CurrentPage, cancellationToken,height);
+        return await RenderAsync(document, zeroBasedPage, new RenderOptions(Dpi: dpi, WithAnnotations: true), $"{zoom:P0} zoom", PdfRenderPriority.CurrentPage, cancellationToken,height);
     }
 
     public Task<BitmapSource> RenderThumbnailAsync(PdfDocumentInfo document, int zeroBasedPage, CancellationToken cancellationToken) =>
-        RenderAsync(document, zeroBasedPage, new RenderOptions(Dpi: 72, Width: 140, Height: 180, WithAspectRatio: true), "thumbnail", PdfRenderPriority.Thumbnail, cancellationToken);
+        RenderAsync(document, zeroBasedPage, new RenderOptions(Dpi: 72, Width: 140, Height: 180, WithAspectRatio: true, WithAnnotations: true), "thumbnail", PdfRenderPriority.Thumbnail, cancellationToken);
 
     private Task<BitmapSource> RenderAsync(PdfDocumentInfo document, int zeroBasedPage, RenderOptions options, string renderKind, PdfRenderPriority priority, CancellationToken cancellationToken,IProgress<int>? height=null) =>
         _renderQueue.EnqueueAsync(priority, token => RenderCoreAsync(document, zeroBasedPage, options, renderKind, token,height), cancellationToken);
