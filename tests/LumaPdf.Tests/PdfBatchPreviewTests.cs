@@ -40,21 +40,21 @@ public sealed class PdfBatchPreviewTests
                 return bitmap;
             });
             first = service.RenderAsync(snapshot, 1, [], 110, CancellationToken.None);
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
             using var cancellation = new CancellationTokenSource();
             // An invalid page would fail during preparation if it entered concurrently.
             var waiting = new PdfBatchPreviewService().RenderAsync(snapshot, 0, [], 110, cancellation.Token);
             Assert.False(waiting.IsCompleted);
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await waiting.WaitAsync(TimeSpan.FromSeconds(10)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
             release.Set();
-            await first.WaitAsync(TimeSpan.FromSeconds(10));
-            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await service.RenderAsync(snapshot, 0, [], 110, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)));
+            await first.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await service.RenderAsync(snapshot, 0, [], 110, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         }
         finally
         {
             release.Set();
-            if (first != null) await first.WaitAsync(TimeSpan.FromSeconds(15));
+            if (first != null) await first.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
             File.Delete(path);
         }
     }
@@ -75,7 +75,7 @@ public sealed class PdfBatchPreviewTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        var dispatcher = await dispatcherReady.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var dispatcher = await dispatcherReady.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Task<BitmapSource>? preview = null;
         try
         {
@@ -90,16 +90,16 @@ public sealed class PdfBatchPreviewTests
                 return bitmap;
             });
             preview = await dispatcher.InvokeAsync(() => service.RenderAsync(snapshot, 1, [], 110, CancellationToken.None)).Task;
-            await decoding.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await decoding.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
             var responsive = dispatcher.InvokeAsync(() => SynchronizationContext.Current is DispatcherSynchronizationContext).Task;
-            Assert.True(await responsive.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(await responsive.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
             release.Set();
-            Assert.True((await preview.WaitAsync(TimeSpan.FromSeconds(10))).IsFrozen);
+            Assert.True((await preview.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).IsFrozen);
         }
         finally
         {
             release.Set();
-            if (preview != null) await preview.WaitAsync(TimeSpan.FromSeconds(15));
+            if (preview != null) await preview.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
             dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
             Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
             File.Delete(path);
@@ -239,11 +239,11 @@ public sealed class PdfBatchPreviewTests
                 await release.Task;
                 return 0;
             }, CancellationToken.None);
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
             using var cancellation = new CancellationTokenSource();
             var preview = new PdfBatchPreviewService().RenderAsync(snapshot, 1, [], 110, cancellation.Token);
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await preview.WaitAsync(TimeSpan.FromSeconds(10)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await preview.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -270,9 +270,9 @@ public sealed class PdfBatchPreviewTests
                 await release.Task;
                 return 0;
             }, CancellationToken.None);
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
             var preview = new PdfBatchPreviewService().RenderAsync(snapshot, 0, [], 110, CancellationToken.None);
-            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await preview.WaitAsync(TimeSpan.FromSeconds(10)));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await preview.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         }
         finally
         {

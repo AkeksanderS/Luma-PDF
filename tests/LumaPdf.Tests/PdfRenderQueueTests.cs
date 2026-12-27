@@ -31,10 +31,10 @@ public sealed class PdfRenderQueueTests
         var request = owned
             ? queue.EnqueueOwnedAsync(PdfRenderPriority.CurrentPage, Render, cancellation.Token)
             : queue.EnqueueAsync(PdfRenderPriority.CurrentPage, Render, cancellation.Token);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         cancellation.Cancel();
         release.SetResult();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         Assert.Equal(owned ? 1 : 0, resource.Disposals);
     }
 
@@ -126,7 +126,7 @@ public sealed class PdfRenderQueueTests
             await release.Task;
             return 0;
         }, CancellationToken.None);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         try
         {
@@ -137,7 +137,7 @@ public sealed class PdfRenderQueueTests
             Assert.True(captured.IsAlive);
 
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
@@ -147,7 +147,7 @@ public sealed class PdfRenderQueueTests
         finally
         {
             release.TrySetResult();
-            await running.WaitAsync(TimeSpan.FromSeconds(5));
+            await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         }
     }
 
@@ -209,8 +209,8 @@ public sealed class PdfRenderQueueTests
             order.Add("running");
             return 0;
         }, CancellationToken.None);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await gate.WaitAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await gate.WaitAsync(TestContext.Current.CancellationToken);
         async Task OcrAsync()
         {
             try
@@ -229,14 +229,14 @@ public sealed class PdfRenderQueueTests
         try
         {
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ocr.WaitAsync(TimeSpan.FromSeconds(5)));
-            Assert.True(await gate.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ocr.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+            Assert.True(await gate.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
             gate.Release();
             Assert.False(running.IsCompleted);
             Assert.False(current.IsCompleted);
         }
         finally { release.TrySetResult(); }
-        await Task.WhenAll(running, thumbnail, current).WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.WhenAll(running, thumbnail, current).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Equal(new[] { "running", "current", "thumbnail" }, order);
     }
 
@@ -253,7 +253,7 @@ public sealed class PdfRenderQueueTests
             await release.Task;
             return 1;
         }, cancellation.Token);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         var next = queue.EnqueueAsync(PdfRenderPriority.CurrentPage, _ => Task.FromResult(2), CancellationToken.None);
         try
         {
@@ -262,8 +262,8 @@ public sealed class PdfRenderQueueTests
             Assert.False(next.IsCompleted);
         }
         finally { release.TrySetResult(); }
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.Equal(2, await next.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Equal(2, await next.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -281,17 +281,17 @@ public sealed class PdfRenderQueueTests
                 await release.Task;
                 return 0;
             }, cancellation.Token);
-            await Task.Run(cancellation.Cancel);
+            await Task.Run(cancellation.Cancel, TestContext.Current.CancellationToken);
             try
             {
-                await Task.WhenAny(started.Task, request).WaitAsync(TimeSpan.FromSeconds(5));
+                await Task.WhenAny(started.Task, request).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
                 if (started.Task.IsCompleted)
                     Assert.False(request.IsCompleted);
                 else
-                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
             }
             finally { release.TrySetResult(); }
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         }
     }
 }
