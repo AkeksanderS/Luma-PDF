@@ -1,6 +1,6 @@
 # Luma PDF · Windows x64
 
-**1.5.0 · Modern Workspace.** Press Ctrl+, for settings, system theme, accent colors and panel preferences.
+**1.5.0 · Modern Workspace & PDF Tools.** Press Ctrl+, for settings, system theme, accent colors and panel preferences. The release also includes local single-page Windows OCR, AcroForm inspection, copy-based PDF organization tools, and a text/shape batch editor with preview and Undo/Redo.
 
 [Русский](README.md) · [Releases](https://github.com/AkeksanderS/Luma-PDF/releases) · [CI](https://github.com/AkeksanderS/Luma-PDF/actions)
 
