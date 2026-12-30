@@ -1,6 +1,6 @@
 # Luma PDF · Windows x64
 
-**1.7.0 · Page Reordering & Compact Workspace.** Reorder pages by dragging thumbnails or using the up/down controls, then save a separate PDF copy. This release also includes compact controls, safe window restoration, stable page geometry, local Windows OCR, AcroForm inspection, PDF organization tools, and a text/shape batch editor with preview and Undo/Redo.
+**1.7.4 · Smoother Mixed-Orientation Reading.** Page layout now reserves both width and height before rendering so portrait and landscape pages no longer resize the virtualized list when their bitmap arrives. Zoom anchoring was also tightened to reduce visible jumps. Page reordering, compact controls, safe window restoration, local Windows OCR, AcroForm inspection and PDF organization tools remain included.
 
 [Русский](README.md) · [Releases](https://github.com/AkeksanderS/Luma-PDF/releases) · [CI](https://github.com/AkeksanderS/Luma-PDF/actions)
 

@@ -3,7 +3,7 @@
 [![Windows CI](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/AkeksanderS/Luma-PDF/actions/workflows/windows.yml)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/AkeksanderS/Luma-PDF/releases)
 
-**1.7.0 · Page Reordering & Compact Workspace · Windows x64**
+**1.7.4 · Smoother Mixed-Orientation Reading · Windows x64**
 
 **Ctrl+,** — настройки: тема Windows, восемь цветов, размер миниатюр и сохранение панелей. F4 и F8 переключают панели.
 

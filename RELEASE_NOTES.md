@@ -1,6 +1,11 @@
-# Luma PDF 1.7.0 · Page Reordering & Compact Workspace
+# Luma PDF 1.7.4 · Smoother Mixed-Orientation Reading
 
 **Windows x64 · Русский интерфейс**
+
+- Улучшена плавность документов, где книжные и альбомные страницы чередуются: размеры страницы резервируются до появления bitmap и больше не меняют layout после завершения рендера.
+- Для каждой страницы заранее учитываются и ширина, и высота, поэтому виртуализированный список стабильнее при страницах разной ориентации и размера.
+- Улучшено сохранение позиции при Ctrl+колесо: убран лишний `ScrollIntoView`, а anchor восстанавливается относительно контейнера страницы.
+- Добавлены регрессионные тесты portrait/landscape и проверка, что готовый bitmap не меняет заранее рассчитанные размеры страницы.
 
 - Вкладки в заголовке, главная страница с избранным и необязательной историей, регулируемые боковые панели.
 - Подгонка страницы при изменении окна, размеры листа и ползунок масштаба. Результаты поиска переносятся по ширине панели.
@@ -21,6 +26,6 @@
 
 ## English
 
-Tabbed title bar, resizable sidebars, favorites and optional recent files. Reorder pages by dragging thumbnails and save the new order to a separate PDF. Compact controls, stable page geometry, scroll-position preservation, soft image replacement and limited neighbor prefetch improve the workspace. The release also includes local single-page Windows OCR, privacy-preserving AcroForm inspection, copy-based PDF organization tools, and a text/shape batch editor with preview and Undo/Redo. The app UI is in Russian.
+Mixed portrait/landscape documents now keep stable precomputed page width and height while bitmaps are rendered, reducing visible jumps in the virtualized reader. Ctrl+wheel zoom anchoring has also been tightened. The release retains page reordering, compact controls, local single-page Windows OCR, privacy-preserving AcroForm inspection, copy-based PDF organization tools, and the text/shape batch editor. The app UI is in Russian.
 
 Use Setup with the original installation scope, or extract Portable to a fresh writable folder. Close the app and back up Data before migrating portable settings. Verify downloads against SHA256SUMS.txt.

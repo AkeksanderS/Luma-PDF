@@ -1,5 +1,5 @@
 ﻿#define AppName "Luma PDF"
-#define AppVersion "1.7.0"
+#define AppVersion "1.7.4"
 #define AppPublisher "Luma PDF"
 #define AppExeName "LumaPdf.exe"
 #ifndef PublishDir
