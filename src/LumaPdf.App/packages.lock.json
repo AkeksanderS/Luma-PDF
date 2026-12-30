@@ -16,11 +16,12 @@
       },
       "PDFsharp": {
         "type": "Direct",
-        "requested": "[6.2.4, )",
-        "resolved": "6.2.4",
-        "contentHash": "GhTr9F1uOYXHCIEOB5PXIgqn5a8WLsJL2m0eewTA0IvY1j6N4HGXHKKmEyB90/N6vrjmYamf41V9zbmdW2HY3g==",
+        "requested": "[6.5.1, )",
+        "resolved": "6.5.1",
+        "contentHash": "qKeMhMOBGkE5RODLFATLsH8aeDHgHNvxryHzLxH9cEzMH9j4TJkM2c30L81bJwxfdg235IJlcqzwdE9KZcoYgQ==",
         "dependencies": {
-          "Microsoft.Extensions.Logging.Abstractions": "8.0.3"
+          "Microsoft.Extensions.Logging.Abstractions": "8.0.3",
+          "empira.License": "7.0.0"
         }
       },
       "PDFtoImage": {
@@ -52,6 +53,11 @@
         "type": "Transitive",
         "resolved": "152.0.7961",
         "contentHash": "E6m7Y/OZ/eySQBy4drjDCF6pspBdp2PaF6vC04K1BgGbS8UtXOdL0SnReg3zE309hBZ6U/ZDMys9QE5VhBzDDQ=="
+      },
+      "empira.License": {
+        "type": "Transitive",
+        "resolved": "7.0.0",
+        "contentHash": "2jIKI2POPgf0LU7whschdoB2XCicGIbMBIxRdKCCMWC+4cMSRvuJBHSJhEA++G2gaz2jf3YbNkn9f0/lHM1d7Q=="
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Transitive",
