@@ -58,11 +58,8 @@ public partial class MainWindow : Window
         if (layout is null)
             return;
 
-        var constrainedLayout = layout.ConstrainToDesktop(
-            SystemParameters.VirtualScreenLeft,
-            SystemParameters.VirtualScreenTop,
-            SystemParameters.VirtualScreenWidth,
-            SystemParameters.VirtualScreenHeight);
+        var workArea = SystemParameters.WorkArea;
+        var constrainedLayout = layout.ConstrainToDesktop(workArea.Left, workArea.Top, workArea.Width, workArea.Height);
         Width = Math.Max(MinWidth, constrainedLayout.Width);
         Height = Math.Max(MinHeight, constrainedLayout.Height);
         Left = constrainedLayout.Left;
@@ -587,6 +584,49 @@ public partial class MainWindow : Window
         {
             System.Diagnostics.Trace.TraceError("PDF blank page insertion failed ({0})", ex.GetType().Name);
             if (!_isClosed) MessageBox.Show(this, $"Не удалось добавить страницу. Исходный файл не изменён.\n\n{ex.Message}", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void ReorderPages_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedTab is not { } tab || tab.Thumbnails.Count < 2)
+            return;
+
+        var orderWindow = new PageOrderWindow(tab.Thumbnails) { Owner = this };
+        if (orderWindow.ShowDialog() != true)
+            return;
+
+        var pageOrder = orderWindow.PageOrder;
+        if (pageOrder.SequenceEqual(Enumerable.Range(1, tab.Document.PageCount)))
+        {
+            MessageBox.Show(this, "Порядок страниц не изменён.", "Страницы", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (!ConfirmRecreatedPdf())
+            return;
+
+        var sourcePath = tab.Document.FilePath;
+        var dialog = CreatePdfSaveDialog(
+            "Сохранить PDF с новым порядком страниц",
+            Path.GetFileNameWithoutExtension(sourcePath) + "_reordered.pdf");
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            if (!await SaveToAvailablePathAsync(
+                    dialog.FileName,
+                    () => _documentEditingService.ReorderPagesCopyAsync(sourcePath, pageOrder, dialog.FileName)))
+                return;
+
+            await OpenDocumentAsync(dialog.FileName, sourcePath, ReferenceEquals(_viewModel.SelectedTab, tab));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("PDF page reorder failed ({0})", ex.GetType().Name);
+            if (!_isClosed)
+                MessageBox.Show(this, "Не удалось изменить порядок страниц. Исходный файл не изменён.", "Ошибка операции", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

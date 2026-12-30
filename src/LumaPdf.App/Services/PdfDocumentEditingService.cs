@@ -64,6 +64,9 @@ public sealed class PdfDocumentEditingService
     public Task DuplicatePagesCopyAsync(string sourcePath, string pageRange, string destinationPath) =>
         Task.Run(() => DuplicatePagesCopy(sourcePath, pageRange, destinationPath));
 
+    public Task ReorderPagesCopyAsync(string sourcePath, IReadOnlyList<int> pageOrder, string destinationPath) =>
+        Task.Run(() => ReorderPagesCopy(sourcePath, pageOrder, destinationPath));
+
     public Task InsertBlankPageCopyAsync(string sourcePath, int oneBasedPage, string destinationPath) =>
         Task.Run(() => InsertBlankPageCopy(sourcePath, oneBasedPage, destinationPath));
 
@@ -124,6 +127,32 @@ public sealed class PdfDocumentEditingService
             foreach (var pageNumber in selectedPages.OrderByDescending(page => page))
                 output.Pages.Insert(pageNumber, input.Pages[pageNumber - 1]);
         });
+    }
+
+    private static void ReorderPagesCopy(string sourcePath, IReadOnlyList<int> pageOrder, string destinationPath)
+    {
+        ArgumentNullException.ThrowIfNull(pageOrder);
+        var source = PdfInputPolicy.ValidateFile(sourcePath);
+        var requestedOrder = pageOrder.ToArray();
+
+        SaveNewDocument(destinationPath, [source], output =>
+        {
+            using var input = PdfReader.Open(source, PdfDocumentOpenMode.Import);
+            PdfInputPolicy.ValidatePageCount(input.Pages.Count);
+            ValidatePageOrder(requestedOrder, input.Pages.Count);
+
+            foreach (var pageNumber in requestedOrder)
+                output.AddPage(input.Pages[pageNumber - 1]);
+        }, expectedMinimumPages: 1, expectedPageCount: requestedOrder.Length);
+    }
+
+    internal static void ValidatePageOrder(IReadOnlyList<int> pageOrder, int pageCount)
+    {
+        ArgumentNullException.ThrowIfNull(pageOrder);
+        PdfInputPolicy.ValidatePageCount(pageCount);
+        if (pageOrder.Count != pageCount || pageOrder.Any(page => page < 1 || page > pageCount) ||
+            pageOrder.Distinct().Count() != pageCount)
+            throw new ArgumentException("Порядок должен содержать каждый номер страницы ровно один раз.", nameof(pageOrder));
     }
 
     private static void InsertBlankPageCopy(string sourcePath, int oneBasedPage, string destinationPath)
@@ -219,7 +248,7 @@ public sealed class PdfDocumentEditingService
         }, expectedMinimumPages: 1);
     }
 
-    private static void SaveNewDocument(string destinationPath, IReadOnlyCollection<string> sourcePaths, Action<PdfDocument> write, int expectedMinimumPages)
+    private static void SaveNewDocument(string destinationPath, IReadOnlyCollection<string> sourcePaths, Action<PdfDocument> write, int expectedMinimumPages, int? expectedPageCount = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         var destination = Path.GetFullPath(destinationPath);
@@ -235,6 +264,8 @@ public sealed class PdfDocumentEditingService
                 write(output);
                 if (output.Pages.Count < expectedMinimumPages)
                     throw new InvalidOperationException("После операции в документе не осталось страниц.");
+                if (expectedPageCount is { } expected && output.Pages.Count != expected)
+                    throw new InvalidDataException("Проверка количества страниц перед сохранением не пройдена.");
                 output.Save(temporaryPath);
             }
 
@@ -242,6 +273,8 @@ public sealed class PdfDocumentEditingService
             {
                 if (check.Pages.Count < expectedMinimumPages)
                     throw new InvalidDataException("Проверка сохранённого PDF не пройдена.");
+                if (expectedPageCount is { } expected && check.Pages.Count != expected)
+                    throw new InvalidDataException("Проверка количества страниц сохранённого PDF не пройдена.");
             }
 
             File.Move(temporaryPath, destination, overwrite: false);

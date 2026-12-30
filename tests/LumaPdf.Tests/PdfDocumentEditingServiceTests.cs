@@ -731,6 +731,61 @@ public sealed class PdfDocumentEditingServiceTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
+    [Fact]
+    public async Task ReorderPagesCopyAsync_SavesRequestedOrderAndPreservesSource()
+    {
+        var directory = CreateTestDirectory();
+        var source = Path.Combine(directory, "source.pdf");
+        var output = Path.Combine(directory, "reordered.pdf");
+        try
+        {
+            using (var document = new PdfDocument())
+            {
+                for (var i = 1; i <= 4; i++)
+                    document.AddPage().Width = PdfSharp.Drawing.XUnit.FromPoint(100 * i);
+                document.Save(source);
+            }
+
+            var original = File.ReadAllBytes(source);
+            await new PdfDocumentEditingService().ReorderPagesCopyAsync(source, [4, 2, 1, 3], output);
+
+            Assert.Equal(original, File.ReadAllBytes(source));
+            using var result = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+            Assert.Equal(new double[] { 400, 200, 100, 300 },
+                Enumerable.Range(0, result.Pages.Count).Select(index => result.Pages[index].Width.Point).ToArray());
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(new[] { 1, 2, 2 })]
+    [InlineData(new[] { 1, 2 })]
+    [InlineData(new[] { 1, 2, 4 })]
+    public async Task ReorderPagesCopyAsync_RejectsInvalidOrderWithoutChangingFiles(int[] pageOrder)
+    {
+        var directory = CreateTestDirectory();
+        var source = CreatePdf(directory, "source.pdf", 3);
+        var output = Path.Combine(directory, "reordered.pdf");
+        var original = File.ReadAllBytes(source);
+        byte[] existing = [1, 2, 3];
+        File.WriteAllBytes(output, existing);
+        try
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                new PdfDocumentEditingService().ReorderPagesCopyAsync(source, pageOrder, output));
+            Assert.Equal(original, File.ReadAllBytes(source));
+            Assert.Equal(existing, File.ReadAllBytes(output));
+            Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public void ValidatePageOrder_RejectsNull()
+    {
+        Assert.Throws<ArgumentNullException>(() => PdfDocumentEditingService.ValidatePageOrder(null!, 3));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("2-1")]

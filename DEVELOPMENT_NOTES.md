@@ -12,7 +12,8 @@
 - `src/LumaPdf.App/Services/IPdfRenderingService.cs` — контракт открытия и отрисовки; `PdfiumRenderingService.cs` — PDFium через пакет PDFtoImage.
 - `src/LumaPdf.App/Services/PdfTextSearchService.cs` — асинхронный поиск текста с PdfPig; `PdfTextLayerService.cs` извлекает строки и нормализованные координаты. `PdfTextSelection.cs` хранит общий диапазон выделения и собирает текст в порядке страниц/строк.
 - `src/LumaPdf.App/Services/SingleInstanceService.cs` — именованный канал для передачи PDF из нового процесса уже открытому окну.
-- `src/LumaPdf.App/Services/PdfDocumentEditingService.cs` — текущие операции с PDF через PDFsharp (заметка и поворот, сохраняются в копию).
+- `src/LumaPdf.App/Services/PdfDocumentEditingService.cs` — операции с копиями PDF через PDFsharp; `ReorderPagesCopyAsync` принимает полную перестановку номеров, проверяет уникальность/границы и после записи проверяет количество страниц.
+- `src/LumaPdf.App/Views/PageOrderWindow.xaml(.cs)` — модальный порядок страниц: виртуализированный список миниатюр, drag/drop и команды перемещения вверх/вниз.
 - `tests/LumaPdf.Tests/` — xUnit-тесты view model и PDF-операций.
 - `installer/LumaPdf.iss` — сценарий Inno Setup; publish и готовый установщик находятся в `src/LumaPdf.App/bin/Release/.../publish` и `artifacts/installer`.
 
@@ -25,7 +26,7 @@
 - Пользователь выбрал бесплатные библиотеки; коммерческий SDK без явного согласия не добавлять.
 - Ассоциация `.pdf` регистрируется установщиком как кандидат; default app пользователь назначает через настройки Windows.
 - `PdfInputPolicy` — первая линия защиты для недоверенных файлов: расширение `.pdf`, заголовок `%PDF-` в первых 1 024 байтах, размер не более 500 МБ и не более 10 000 страниц. Полноценная изоляция PDFium/PdfPig в ограниченном отдельном процессе пока не реализована.
-- Панель **Организовать** использует `PdfDocumentEditingService` и PDFsharp: объединяет документы, извлекает/удаляет страницы и поворачивает диапазон (`1-3,5,8-10`). Все операции сохраняют проверенную новую копию и запрещают перезапись источника.
+- Панель **Организовать** использует `PdfDocumentEditingService` и PDFsharp: объединяет документы, извлекает/удаляет/дублирует/переставляет страницы и поворачивает диапазон (`1-3,5,8-10`). Все операции сохраняют проверенную новую копию и запрещают перезапись источника.
 
 ## Команды Windows (из корня репозитория)
 
@@ -40,7 +41,7 @@ dotnet publish src/LumaPdf.App/LumaPdf.App.csproj -c Release -r win-x64 --self-c
 
 **ВАЖНО:** Не задавайте `RuntimeIdentifier` и `SelfContained` постоянно в `.csproj`: это ломает ссылку тестового проекта. Для автономного выпуска передавайте `-r win-x64 --self-contained true` именно команде `dotnet publish`.
 
-Перед удалением папки `publish` сохраните необходимые файлы: очистка предотвращает попадание устаревших файлов в установщик. Актуальный путь — `src/LumaPdf.App/bin/Release/net10.0-windows10.0.19041.0/win-x64/publish`; имя установщика задаётся версией в `installer/LumaPdf.iss`.
+Перед удалением папки `publish` сохраните необходимые файлы: очистка предотвращает попадание устаревших файлов в установщик. Актуальный путь — `src/LumaPdf.App/bin/Release/net10.0-windows10.0.19041.0/win-x64/publish`; имя установщика задаётся версией в `installer/LumaPdf.iss`. Релиз для меню проверки обновлений публикуется GitHub Actions при push тега `vX.Y.Z`, совпадающего с версией в csproj.
 
 Историческая запись версии 1.2.1: self-contained сборка win-x64 находилась в `src/LumaPdf.App/bin/Release/net10.0-windows/win-x64/publish`; установщик — `artifacts/installer/LumaPdf-Setup-1.2.1-win-x64.exe`. Проверка: `dotnet test LumaPdf.sln -c Release` (30 тестов успешно). Непрерывную прокрутку, выделение текста на реальных PDF и повторное открытие файла из Проводника дополнительно проверяйте вручную. Положение окна ограничивается виртуальным рабочим столом, поэтому приложение не должно открываться вне видимых экранов.
 

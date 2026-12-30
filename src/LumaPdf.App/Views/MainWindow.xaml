@@ -1,12 +1,25 @@
 <Window x:Class="LumaPdf.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Luma PDF 1.6.0" Width="1180" Height="780" MinWidth="720" MinHeight="500"
+        Title="Luma PDF 1.7.0" Width="1180" Height="780" MinWidth="720" MinHeight="500"
         Icon="{StaticResource AppLogo}"
         Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource TextBrush}"
         AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver"
         PreviewKeyDown="Window_PreviewKeyDown" TextOptions.TextFormattingMode="Ideal">
     <Window.Resources>
+            <Style x:Key="WindowCaptionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Width" Value="38" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+            </Style>
+            <Style x:Key="WindowCloseButton" TargetType="Button" BasedOn="{StaticResource WindowCaptionButton}">
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#C42B1C" /><Setter Property="Foreground" Value="White" /></Trigger>
+                    <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#A51D12" /><Setter Property="Foreground" Value="White" /></Trigger>
+                </Style.Triggers>
+            </Style>
             <Style x:Key="DocumentTabsStyle" TargetType="TabControl">
                 <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
                 <Setter Property="BorderThickness" Value="0" />
@@ -56,9 +69,9 @@
         </Grid.RowDefinitions>
         <DockPanel Background="{DynamicResource PanelBrush}" Margin="0,4,0,0" ClipToBounds="True">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
-                <Button FontFamily="Segoe MDL2 Assets" Content="&#xE921;" Width="42" Background="Transparent" Click="MinimizeApp" ToolTip="Свернуть"/>
-                <Button FontFamily="Segoe MDL2 Assets" x:Name="MaximizeButton" Width="42" Background="Transparent" Click="MaximizeApp"/>
-                <Button FontFamily="Segoe MDL2 Assets" Content="&#xE8BB;" Width="42" Background="Transparent" Click="ExitWindow" ToolTip="Закрыть"/>
+                <Button Style="{StaticResource WindowCaptionButton}" FontFamily="Segoe MDL2 Assets" Content="&#xE921;" Click="MinimizeApp" ToolTip="Свернуть" />
+                <Button Style="{StaticResource WindowCaptionButton}" FontFamily="Segoe MDL2 Assets" x:Name="MaximizeButton" Click="MaximizeApp" />
+                <Button Style="{StaticResource WindowCloseButton}" FontFamily="Segoe MDL2 Assets" Content="&#xE8BB;" Click="ExitWindow" ToolTip="Закрыть" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="12,0,0,0">
                     <Image Width="28" Height="28" Source="{StaticResource AppLogo}" Margin="0,0,8,0" />
@@ -261,6 +274,7 @@
                                 <TextBlock Text="Страницы" FontWeight="SemiBold" Margin="0,0,0,5" />
                                 <TextBlock Text="Диапазон: 1-3,5,8-10" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,5" />
                                 <TextBox x:Name="OrganizePageRangeBox" Text="1" ToolTip="Страницы или диапазоны через запятую" />
+                                <Button Content="Изменить порядок страниц…" Click="ReorderPages_Click" Margin="0,8,0,0" ToolTip="Перетащить миниатюры в новый порядок и сохранить копию PDF" />
                                 <Button Content="Извлечь в новый PDF" Click="ExtractPages_Click" Margin="0,8,0,0" ToolTip="Сохранить выбранные страницы в отдельный PDF" />
                                 <Button Content="Удалить из копии" Click="RemovePages_Click" Margin="0,5,0,0" ToolTip="Удалить выбранные страницы, сохранив отдельную копию" />
                                 <Button Content="Дублировать в копии" Click="DuplicatePages_Click" Margin="0,5,0,0" ToolTip="Добавить копию каждой выбранной страницы сразу после оригинала" />

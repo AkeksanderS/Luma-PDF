@@ -1,6 +1,6 @@
 # Luma PDF · Windows x64
 
-**1.6.0 · Stable Page Loading & PDF Tools.** Press Ctrl+, for settings, system theme, accent colors and panel preferences. This release also includes stable page geometry, scroll-position preservation, background neighbor prefetch, local single-page Windows OCR, AcroForm inspection, copy-based PDF organization tools, and a text/shape batch editor with preview and Undo/Redo.
+**1.7.0 · Page Reordering & Compact Workspace.** Reorder pages by dragging thumbnails or using the up/down controls, then save a separate PDF copy. This release also includes compact controls, safe window restoration, stable page geometry, local Windows OCR, AcroForm inspection, PDF organization tools, and a text/shape batch editor with preview and Undo/Redo.
 
 [Русский](README.md) · [Releases](https://github.com/AkeksanderS/Luma-PDF/releases) · [CI](https://github.com/AkeksanderS/Luma-PDF/actions)
 
