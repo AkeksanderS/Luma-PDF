@@ -60,8 +60,11 @@ public sealed class PdfiumRenderingService : IPdfRenderingService
 
     internal static int DpiForZoom(double zoom) => Math.Clamp((int)Math.Round(110 * zoom), 28, 420);
 
+    internal static (int Width, int Height) MeasureSize(PageGeometry geometry, double zoom) =>
+        RenderBudget.Measure(geometry.WidthPoints, geometry.HeightPoints, DpiForZoom(zoom));
+
     internal static int MeasureHeight(PageGeometry geometry, double zoom) =>
-        RenderBudget.Measure(geometry.WidthPoints, geometry.HeightPoints, DpiForZoom(zoom)).Height;
+        MeasureSize(geometry, zoom).Height;
 
     public async Task<BitmapSource> RenderMeasuredAsync(PdfDocumentInfo document, int zeroBasedPage, double zoom, CancellationToken cancellationToken, IProgress<int>? height, PdfRenderPriority priority = PdfRenderPriority.CurrentPage)
     {

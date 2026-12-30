@@ -408,7 +408,11 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="White" MinHeight="{Binding ReservedHeight}" Loaded="DocumentPage_Loaded" DataContextChanged="PageReused">
+                            <Border Background="White"
+                                    Width="{Binding ReservedWidth}"
+                                    Height="{Binding ReservedHeight}"
+                                    Loaded="DocumentPage_Loaded"
+                                    DataContextChanged="PageReused">
                                 <Grid>
                                     <Image x:Name="PageImage"
                                            Source="{Binding PageImage}"

@@ -38,6 +38,7 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
 
     public int PageNumber { get; }
     public ObservableCollection<PdfTextLine> TextLines { get; } = [];
+    [ObservableProperty] private double reservedWidth=525;
     [ObservableProperty] private double reservedHeight=680;
     public bool IsLoaded => PageImage is not null && _renderedZoom is not null;
     public bool HasLoadedText => _hasLoadedText;
@@ -77,7 +78,9 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
         _geometry = geometry;
         try
         {
-            ReservedHeight = PdfiumRenderingService.MeasureHeight(geometry, zoom);
+            var size = PdfiumRenderingService.MeasureSize(geometry, zoom);
+            ReservedWidth = size.Width;
+            ReservedHeight = size.Height;
         }
         catch (InvalidDataException)
         {
@@ -91,7 +94,9 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
             return;
         try
         {
-            ReservedHeight = PdfiumRenderingService.MeasureHeight(_geometry, zoom);
+            var size = PdfiumRenderingService.MeasureSize(_geometry, zoom);
+            ReservedWidth = size.Width;
+            ReservedHeight = size.Height;
         }
         catch (InvalidDataException)
         {
@@ -140,7 +145,14 @@ public partial class PdfPageViewModel : ObservableObject, IDisposable
             if (_disposed || !ReferenceEquals(_loadCancellation, cancellation))
                 return;
 
-            ReservedHeight=rendered.Height;
+            // When page geometry is known, its precomputed dimensions are the stable
+            // layout contract. Publishing a bitmap must not resize the item and move
+            // the scroll viewport, especially in mixed portrait/landscape documents.
+            if (_geometry is null)
+            {
+                ReservedWidth = rendered.Width;
+                ReservedHeight = rendered.Height;
+            }
             PageImage = rendered;
             _renderedZoom = zoom;
             System.Diagnostics.Trace.TraceInformation(

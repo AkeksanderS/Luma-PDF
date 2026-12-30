@@ -36,19 +36,18 @@ public partial class MainWindow
     {
         int id=++_zoomId;
         var pt=e.GetPosition(view);
-        var image=FindVisualChildren<Image>(DocumentPagesList).FirstOrDefault(x=>x.IsMouseOver || (x.Parent as UIElement)?.IsMouseOver==true);
-        var page=image?.DataContext as PdfPageViewModel;
-        var relative=image==null?default:e.GetPosition(image);
-        double x=relative.X/Math.Max(1,image?.ActualWidth??1), y=relative.Y/Math.Max(1,image?.ActualHeight??1);
+        var item=FindVisualChildren<ListBoxItem>(DocumentPagesList)
+            .FirstOrDefault(x=>x.IsMouseOver && x.DataContext is PdfPageViewModel);
+        var page=item?.DataContext as PdfPageViewModel;
+        var relative=item==null?default:e.GetPosition(item);
+        double x=relative.X/Math.Max(1,item?.ActualWidth??1), y=relative.Y/Math.Max(1,item?.ActualHeight??1);
         if(page!=null)tab.CurrentPage=page.PageNumber;
         await tab.ChangeZoomAsync(Math.Clamp(tab.Zoom+Math.Sign(e.Delta)*.1,.25,3));
         if(id!=_zoomId || tab!=_viewModel.SelectedTab || page==null)return;
-        DocumentPagesList.ScrollIntoView(page);
-        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        await Dispatcher.Yield(DispatcherPriority.Loaded);
         if(id!=_zoomId || tab!=_viewModel.SelectedTab)return;
-        var rendered=FindVisualChildren<Image>(DocumentPagesList).FirstOrDefault(i=>i.DataContext==page);
-        if(rendered==null)return;
-        var delta=rendered.TranslatePoint(new Point(rendered.ActualWidth*x,rendered.ActualHeight*y),view)-pt;
+        if(DocumentPagesList.ItemContainerGenerator.ContainerFromItem(page) is not FrameworkElement resized)return;
+        var delta=resized.TranslatePoint(new Point(resized.ActualWidth*x,resized.ActualHeight*y),view)-pt;
         view.ScrollToVerticalOffset(view.VerticalOffset+delta.Y);view.ScrollToHorizontalOffset(view.HorizontalOffset+delta.X);
     }
     private static void Trim(PdfTabViewModel tab) => tab.TrimImages();

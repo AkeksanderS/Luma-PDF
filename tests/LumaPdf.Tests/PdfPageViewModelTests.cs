@@ -16,10 +16,45 @@ public sealed class PdfPageViewModelTests
         var geometry = new PdfiumRenderingService.PageGeometry(612, 792);
 
         page.SetGeometry(geometry, 1);
-        Assert.Equal(RenderBudget.Measure(612, 792, 110).Height, page.ReservedHeight);
+        var initial = RenderBudget.Measure(612, 792, 110);
+        Assert.Equal(initial.Width, page.ReservedWidth);
+        Assert.Equal(initial.Height, page.ReservedHeight);
 
         page.UpdateReservedHeight(2);
-        Assert.Equal(RenderBudget.Measure(612, 792, 220).Height, page.ReservedHeight);
+        var zoomed = RenderBudget.Measure(612, 792, 220);
+        Assert.Equal(zoomed.Width, page.ReservedWidth);
+        Assert.Equal(zoomed.Height, page.ReservedHeight);
+    }
+
+    [Theory]
+    [InlineData(612, 792)]
+    [InlineData(792, 612)]
+    public async Task LoadedBitmap_DoesNotChangeMeasuredPageLayout(double widthPoints, double heightPoints)
+    {
+        var page = CreatePage(new ControlledRenderer());
+        page.SetGeometry(new PdfiumRenderingService.PageGeometry(widthPoints, heightPoints), 1);
+        var width = page.ReservedWidth;
+        var height = page.ReservedHeight;
+
+        await page.EnsureLoadedAsync(1, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(width, page.ReservedWidth);
+        Assert.Equal(height, page.ReservedHeight);
+    }
+
+    [Fact]
+    public void MixedOrientationGeometry_ReservesDistinctStableShapes()
+    {
+        var portrait = CreatePage(new ControlledRenderer());
+        var landscape = CreatePage(new ControlledRenderer());
+
+        portrait.SetGeometry(new PdfiumRenderingService.PageGeometry(612, 792), 1);
+        landscape.SetGeometry(new PdfiumRenderingService.PageGeometry(792, 612), 1);
+
+        Assert.True(portrait.ReservedHeight > portrait.ReservedWidth);
+        Assert.True(landscape.ReservedWidth > landscape.ReservedHeight);
+        Assert.Equal(portrait.ReservedWidth, landscape.ReservedHeight);
+        Assert.Equal(portrait.ReservedHeight, landscape.ReservedWidth);
     }
 
     [Fact]
